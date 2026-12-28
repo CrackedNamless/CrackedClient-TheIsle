@@ -7,7 +7,7 @@ fs.appendFileSync(D + "/out/main/index.js", `
 ;(async () => { const el = require("electron"), fsx = require("fs"), out = ${JSON.stringify(path.resolve("shots"))} + "/"; const w = (ms) => new Promise((r) => setTimeout(r, ms)), say = (...a) => console.log("T>", ...a);
 try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS) throw new Error("not headless");
   gameWindow.forceForeground = () => true; gameWindow.focusGame = () => true; overlayWin.focus = () => {}; overlayWin.setFocusable = () => {};
-  const js = (c) => mainWin.webContents.executeJavaScript(c), side = () => js("document.querySelector('aside').innerText.split('\\\\n').slice(-1)[0]");
+  const js = (c) => mainWin.webContents.executeJavaScript(c), side = () => js("document.querySelector('.foot').innerText.split('\\\\n').slice(-1)[0]");
   await js("(()=>{const g=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);window.__mics=[];window.__slow=0;navigator.mediaDevices.getUserMedia=async(c)=>{await new Promise(r=>setTimeout(r,window.__slow));const s=await g(c);window.__mics.push(...s.getTracks());return s}})()");
   const mic = () => js("window.__mics.filter(t=>t.readyState==='live').length"), voice = () => js("window.__dd.voice.status.value");
   settings.set({ ...settings.get(), backendUrl: "http://127.0.0.1:1", voice: { ...settings.get().voice, autoConnect: true } }); await w(300);

@@ -631,6 +631,18 @@ class LiveFeed extends node_events.EventEmitter {
   }
 }
 const live = new LiveFeed();
+const fieldsLogged = /* @__PURE__ */ new Set();
+function logFieldNames(kind, o) {
+  if (!o || typeof o !== "object" || fieldsLogged.has(kind)) return;
+  fieldsLogged.add(kind);
+  console.log(`[Group] ${kind} fields: ${Object.keys(o).map((k) => k + ":" + (o[k] === null ? "null" : typeof o[k])).join(", ")}`);
+}
+live.on("self", (s) => s?.online && logFieldNames("self", s));
+live.on("allies", (a) => {
+  logFieldNames("allies", a?.clan || a?.groupId ? a : null);
+  logFieldNames("member", a?.group?.[0]);
+  logFieldNames("user", a?.group?.[0] && auth.getUser());
+});
 const POLL_MS = 200;
 const RESCAN_MS = 2e3;
 const PROCESS_MATCH = /theisleclient/i;

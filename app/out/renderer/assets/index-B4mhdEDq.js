@@ -146,7 +146,7 @@ function useUpdate() {
   }
   return state;
 }
-const _hoisted_1$e = { class: "drag-region relative flex h-11 shrink-0 items-center justify-between border-b border-white/5 bg-steel-900/80 pl-4" };
+const _hoisted_1$e = { class: "drag-region" };
 const _hoisted_2$e = { class: "flex items-center gap-3" };
 const _hoisted_3$e = { class: "ml-1 text-[10px] text-white/20" };
 const _hoisted_4$d = { class: "no-drag flex h-full items-stretch" };
@@ -165,11 +165,7 @@ const _sfc_main$e = /* @__PURE__ */ defineComponent({
     });
     return (_ctx, _cache) => {
       return openBlock(), createElementBlock("header", _hoisted_1$e, [
-        _cache[4] || (_cache[4] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-        createBaseVNode("div", _hoisted_2$e, [
-          _cache[3] || (_cache[3] = createStaticVNode('<svg class="h-6 w-6" viewBox="0 0 512 512" fill="none"><path d="M392 178 L256 100 L120 178 L120 334 L256 412 L392 334" stroke="#8b5cf6" stroke-width="66" stroke-linejoin="round" stroke-linecap="round"></path><path d="M70 214 L150 236 L132 268 L214 262 L190 306 L300 268 L236 270 L262 226 L176 230 L196 196 Z" fill="#4cc9e0" stroke="#0b0912" stroke-width="16"></path></svg><span class="font-display text-xl leading-none tracking-[0.12em] text-white">CrackedClient-TheIsle</span>', 2)),
-          createBaseVNode("span", _hoisted_3$e, "v" + toDisplayString(unref(upd).info.version), 1)
-        ]),
+        _cache[3] || (_cache[3] = createStaticVNode('<svg class="wordmark" viewBox="-4 -8 1628 116" role="img" aria-label="CrackedClient-TheIsle"><g fill="#f3f1fa"><path d="M16.1 -3.5L72.1 -4.5L62 17.7L27.5 18.3L20.6 25.4L21.4 67.4L28.5 74.3L73.5 73.5L63.4 95.7L17.9 96.5L-2.5 76.8L-3.5 16.9ZM84.3 64.3L83.1 -4.7L116.2 -5.2Z"/><path opacity="0.84" d="M128.3 3.4L145.4 3.6L163.3 21.8L163 50.8L148.9 64.6L164.6 103.8L137.6 103.5L123.9 67.4L110.9 67.3L110.6 103.3L86.6 103.1L86.7 88.3L111.1 38.5L111.1 46.3L133.1 46.5L139.1 40.5L139.2 31.5L133.2 25.5L117.6 25.4ZM173.6 103.8L174.2 27.8L198.4 4.1L228.4 4.3L252.2 28.5L251.6 104.5L227.6 104.3L227.7 83.3L197.7 83.1L197.6 104.1ZM197.9 61.1L227.9 61.3L228.2 34.3L220.2 26.2L206.2 26.1L198.2 34.1ZM303.8 27L294.2 26.9L287.2 33.8L286.9 61.3L271.3 93.3L262.7 84.6L263.3 24.6L283.4 4.8L314.5 5.1Z"/><path d="M322.5 -3.3L339.7 -3.4L329.3 18.7L312.1 18.8ZM288.7 68.5L295.2 74.9L340.2 74.6L329.9 96.7L284.4 97L278.1 90.9ZM348.7 -3.5L372.7 -3.6L372.9 34.4L382.9 34.3L400.7 -3.8L427.7 -4L405 46.1L429.3 96L402.3 96.1L383.1 58.3L373.1 58.4L373.4 96.4L349.4 96.5ZM439.7 -4.1L505.6 -4.6L495.8 17.5L463.8 17.7L463.9 34.7L499.9 34.5L490.1 56.5L464.1 56.7L464.2 73.7L506.2 73.4L496.3 95.5L440.3 95.9ZM523.5 95.3L515.3 95.4L514.6 -4.6L570.6 -5L570.7 -5L560.4 17L538.8 17.2L539.1 62.1Z"/><path opacity="0.84" d="M580.9 11.7L597 28.9L595 84.9L572.3 106.1L532.2 104.7L543.5 83.1L563 83.8L571.3 76.1L572.7 36.1L569.8 32.9Z"/></g><path fill="#a374ff" d="M640 0L694 0L684 22L648 22L640 30L640 70L648 78L694 78L684 100L640 100L616 76L616 24ZM705 0L729 0L729 78L769 78L759 100L705 100ZM773 0L797 0L797 100L773 100ZM808 0L874 0L864 22L832 22L832 39L868 39L858 61L832 61L832 78L874 78L864 100L808 100ZM885 0L907 0L941 52L941 0L965 0L965 100L943 100L909 48L909 100L885 100ZM976 0L1052 0L1042 22L1026 22L1026 100L1002 100L1002 22L976 22Z"></path><path fill="#a39db8" d="M1071 40L1105 40L1097 60L1071 60ZM1116 0L1192 0L1182 22L1166 22L1166 100L1142 100L1142 22L1116 22ZM1203 0L1227 0L1227 39L1255 39L1255 0L1279 0L1279 100L1255 100L1255 61L1227 61L1227 100L1203 100ZM1290 0L1356 0L1346 22L1314 22L1314 39L1350 39L1340 61L1314 61L1314 78L1356 78L1346 100L1290 100ZM1367 0L1391 0L1391 100L1367 100ZM1422 0L1476 0L1466 22L1432 22L1426 28L1426 34L1431 39L1456 39L1476 57L1476 80L1456 100L1402 100L1412 78L1446 78L1452 72L1452 66L1447 61L1422 61L1402 43L1402 20ZM1487 0L1511 0L1511 78L1551 78L1541 100L1487 100ZM1555 0L1621 0L1611 22L1579 22L1579 39L1615 39L1605 61L1579 61L1579 78L1621 78L1611 100L1555 100Z"></path></svg>', 1)),
         createBaseVNode("div", _hoisted_4$d, [
           createBaseVNode("button", {
             class: "wc",
@@ -243,96 +239,62 @@ const _sfc_main$d = /* @__PURE__ */ defineComponent({
       { id: "settings", label: "Settings", icon: Settings2 },
       { id: "sep", label: "The Dino Den", sep: true, den: true },
       { id: "voice", label: "Voice", icon: Mic, den: true },
-      { id: "social", label: "Friends & Messages", icon: MessageCircle, den: true },
+      { id: "social", label: "Friends", icon: MessageCircle, den: true },
       { id: "quests", label: "Quests", icon: ScrollText, den: true },
       { id: "news", label: "News", icon: Newspaper, den: true }
     ];
     const user = computed(() => authState.auth.status === "signed-in" ? authState.auth.user : null);
     const connDot = computed(() => ({
-      connected: "bg-emerald-400 shadow-[0_0_8px_rgba(196,181,253,0.7)]",
-      connecting: "bg-amber-400 animate-pulse-soft",
-      disconnected: "bg-white/25",
-      unauthorized: "bg-red-400"
+      connected: "on",
+      connecting: "wait",
+      disconnected: "",
+      unauthorized: "bad"
     })[live.self.local?.online ? "connected" : live.connection]);
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("aside", _hoisted_1$d, [
-        createBaseVNode("div", _hoisted_2$d, [
-          createBaseVNode("div", _hoisted_3$d, [
-            user.value?.avatar ? (openBlock(), createElementBlock("img", {
-              key: 0,
-              src: user.value.avatar,
-              class: "h-full w-full object-cover",
-              alt: ""
-            }, null, 8, _hoisted_4$c)) : (openBlock(), createElementBlock("div", _hoisted_5$a, toDisplayString((user.value?.username || "C").slice(0, 1).toUpperCase()), 1)),
-            createBaseVNode("span", {
-              class: normalizeClass(["absolute -right-0.5 -bottom-0.5 h-3 w-3 border-2 border-steel-900 rounded-full", connDot.value])
-            }, null, 2)
-          ]),
-          createBaseVNode("div", _hoisted_6$9, [
-            createBaseVNode("div", _hoisted_7$9, toDisplayString(user.value?.username || "CrackedClient-TheIsle"), 1),
-            createBaseVNode("div", _hoisted_8$9, [
-              unref(live).self.online ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                createTextVNode(toDisplayString(unref(live).self.serverName || "In game"), 1)
-              ], 64)) : unref(live).connection === "connected" && unref(live).self.server?.den ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                createTextVNode("Online, not in game")
-              ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 2 }, [
-                createTextVNode(toDisplayString(unref(live).self.server?.name || (unref(live).self.local?.online ? "In game" : user.value && unref(live).self.server?.den ? "The Dino Den: " + unref(live).connection : "Ready")), 1)
-              ], 64))
-            ])
-          ])
-        ]),
-        createBaseVNode("nav", _hoisted_9$9, [
-          (openBlock(true), createElementBlock(Fragment, null, renderList(items.filter((it) => !it.den || live.self.server?.den), (it) => {
-            return it.sep ? (openBlock(), createElementBlock("div", { key: it.id, class: "eyebrow", style: { "padding": "16px 12px 6px" } }, toDisplayString(it.label), 1)) : (openBlock(), createElementBlock("button", {
-              key: it.id,
-              type: "button",
-              class: normalizeClass(["nav-item", { "nav-item-active": __props.active === it.id }]),
-              onClick: ($event) => emit("navigate", it.id)
-            }, [
-              (openBlock(), createBlock(resolveDynamicComponent(it.icon), { class: "h-4 w-4" })),
-              createBaseVNode("span", null, toDisplayString(it.label), 1)
-            ], 10, _hoisted_10$8));
-          }), 128))
-        ]),
-        createBaseVNode("div", _hoisted_11$8, [
-          unref(upd).update.status === "ready" ? (openBlock(), createElementBlock("button", {
-            key: 0,
+    const e = createBaseVNode;
+    const status = computed(() => {
+      const s = live.self;
+      if (s.online) return s.serverName || "In game";
+      if (live.connection === "connected" && s.server?.den) return "Online, not in game";
+      return s.server?.name || (s.local?.online ? "In game" : user.value && s.server?.den ? "The Dino Den: " + live.connection : "Ready");
+    });
+    const update = computed(() => {
+      const u = upd.update, v = "v" + upd.info.version;
+      if (u.status === "ready") return { top: "v" + u.version, text: "Restart to update", ready: true, run: () => dd.update.install() };
+      if (u.status === "downloading") return { top: u.percent + "%", text: "Downloading" };
+      if (u.status === "available") return { top: "v" + u.version, text: "Downloading" };
+      if (u.status === "checking") return { top: v, text: "Checking…" };
+      return { top: v, text: u.status === "disabled" ? "" : "Check for updates", run: u.status === "disabled" ? null : () => dd.update.check() };
+    });
+    return () => {
+      const u = update.value, away = user.value && ["yellowtones", "other"].includes(live.self.server?.kind);
+      return e("div", { style: "display:contents" }, [
+        e("aside", { class: "rail" }, [
+          createStaticVNode('<div class="mark"><svg viewBox="0 0 512 512" fill="none" aria-hidden="true"><path d="M392 178 L256 100 L120 178 L120 334 L256 412 L392 334" stroke="#10061f" stroke-width="66" stroke-linejoin="round" stroke-linecap="round"></path><path d="M70 214 L150 236 L132 268 L214 262 L190 306 L300 268 L236 270 L262 226 L176 230 L196 196 Z" fill="#fff" stroke="#a374ff" stroke-width="16"></path></svg></div>', 1),
+          e("nav", { "aria-label": "Pages" }, items.filter((it) => !it.den || live.self.server?.den).map((it) => it.sep ? e("div", { key: it.id, class: "nav-sep" }, it.label) : e("button", {
+            key: it.id,
             type: "button",
-            class: "btn btn-rust w-full !py-2 text-xs",
-            onClick: _cache[0] || (_cache[0] = ($event) => unref(dd).update.install())
-          }, [
-            createVNode(unref(Download), { class: "h-3.5 w-3.5" }),
-            _cache[2] || (_cache[2] = createTextVNode(" Restart to update ", -1))
-          ])) : unref(upd).update.status === "downloading" ? (openBlock(), createElementBlock("div", _hoisted_12$7, [
-            createBaseVNode("div", _hoisted_13$7, [
-              createVNode(unref(RefreshCw), { class: "h-3 w-3 animate-spin" }),
-              createTextVNode(" Downloading update " + toDisplayString(unref(upd).update.percent) + "%", 1)
-            ]),
-            createBaseVNode("div", _hoisted_14$5, [
-              createBaseVNode("div", {
-                class: "h-full bg-emerald-400/70 transition-[width]",
-                style: normalizeStyle({ width: `${unref(upd).update.percent}%` })
-              }, null, 4)
-            ])
-          ])) : user.value && (unref(live).self.server?.kind === "yellowtones" || unref(live).self.server?.kind === "other") ? (openBlock(), createElementBlock("div", {
-            key: 3,
-            class: "text-xs text-white/40"
-          }, "The Dino Den is off while you play here. Your sign-in is kept.")) : user.value ? (openBlock(), createElementBlock("button", {
-            key: 2,
-            type: "button",
-            class: "btn btn-ghost w-full !py-2 text-xs",
-            onClick: _cache[1] || (_cache[1] = ($event) => unref(dd).auth.logout())
-          }, [
-            createVNode(unref(LogOut), { class: "h-3.5 w-3.5" }),
-            _cache[3] || (_cache[3] = createTextVNode(" Sign out ", -1))
-          ])) : createCommentVNode("", true)
+            class: "nav-item" + (__props.active === it.id ? " nav-item-active" : ""),
+            "aria-current": __props.active === it.id ? "page" : null,
+            onClick: () => emit("navigate", it.id)
+          }, [createVNode(it.icon), e("span", null, it.label)]))),
+          e("button", { type: "button", class: "rail-update" + (u.ready ? " is-ready" : ""), disabled: !u.run, onClick: () => u.run?.() }, [e("b", null, u.top), e("span", null, u.text)])
+        ]),
+        e("footer", { class: "foot" }, [
+          e("span", { class: "dot " + connDot.value }),
+          e("strong", null, status.value),
+          e("span", { class: "grow" }),
+          user.value ? e("span", { key: "who", class: "who" }, [
+            user.value.avatar ? e("img", { key: "a", src: user.value.avatar, alt: "" }) : e("i", { key: "i" }, (user.value.username || "C").slice(0, 1).toUpperCase()),
+            e("span", null, user.value.username || "")
+          ]) : null,
+          away ? e("span", { key: "away", class: "note" }, "The Dino Den is off while you play here. Your sign-in is kept.") : user.value ? e("button", { key: "out", type: "button", class: "btn btn-ghost text-xs", onClick: () => dd.auth.logout() }, [createVNode(LogOut, { class: "h-3.5 w-3.5" }), e("span", null, "Sign out")]) : null
         ])
       ]);
     };
   }
 });
 const Sidebar = /* @__PURE__ */ _export_sfc(_sfc_main$d, [["__scopeId", "data-v-b9fb957d"]]);
-const _hoisted_1$c = { class: "flex flex-1 items-center justify-center p-6" };
+const _hoisted_1$c = { class: "login flex items-center justify-center" };
 const _hoisted_2$c = { class: "panel relative w-full max-w-md animate-fade-in" };
 const _hoisted_3$c = { class: "p-8 text-center" };
 const _hoisted_4$b = { class: "mx-auto mb-5 flex h-16 w-16 items-center justify-center border border-emerald-500/20 bg-emerald-500/10" };
@@ -4493,11 +4455,11 @@ function useVoiceEngine() {
   if (!engine) engine = createEngine();
   return engine;
 }
-const _hoisted_1$b = { class: "mx-auto max-w-5xl animate-fade-in" };
+const _hoisted_1$b = { class: "page animate-fade-in" };
 const _hoisted_2$b = { class: "grid gap-4 lg:grid-cols-[1fr_280px]" };
 const _hoisted_3$b = { class: "flex flex-col gap-4" };
 const _hoisted_4$a = { class: "panel relative p-5" };
-const _hoisted_5$8 = { class: "flex items-start justify-between gap-4" };
+const _hoisted_5$8 = { class: "grid gap-3" };
 const _hoisted_6$7 = { class: "flex items-center gap-4" };
 const _hoisted_7$7 = { class: "text-lg font-semibold text-white" };
 const _hoisted_8$7 = {
@@ -4573,176 +4535,65 @@ const _sfc_main$b = /* @__PURE__ */ defineComponent({
         voice.disconnect();
       }
     }
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1$b, [
-        _cache[12] || (_cache[12] = createBaseVNode("div", { class: "mb-5 flex items-end justify-between" }, [
-          createBaseVNode("div", null, [
-            createBaseVNode("div", { class: "eyebrow" }, "Overview"),
-            createBaseVNode("h1", { class: "panel-title mt-1 text-3xl" }, "Dashboard")
-          ])
-        ], -1)),
-        createBaseVNode("div", _hoisted_2$b, [
-          createBaseVNode("div", _hoisted_3$b, [
-            createBaseVNode("section", _hoisted_4$a, [
-              _cache[5] || (_cache[5] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-              createBaseVNode("div", _hoisted_5$8, [
-                createBaseVNode("div", _hoisted_6$7, [
-                  createBaseVNode("div", {
-                    class: normalizeClass(["flex h-12 w-12 items-center justify-center border", unref(live).self.online ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-white/10 bg-black/30 text-white/30"])
-                  }, [
-                    createVNode(unref(Gamepad2), { class: "h-6 w-6" })
-                  ], 2),
-                  createBaseVNode("div", null, [
-                    createBaseVNode("div", _hoisted_7$7, [
-                      unref(live).self.online ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                        createTextVNode(toDisplayString(unref(prettyDino)(unref(live).self.dinoClass)) + " ", 1),
-                        unref(live).self.isDead ? (openBlock(), createElementBlock("span", _hoisted_8$7, "(dead)")) : createCommentVNode("", true)
-                      ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                        createTextVNode(toDisplayString(unref(live).self.local?.online ? unref(live).self.local.dino?.species || "In game" : "Not in game"), 1)
-                      ], 64))
-                    ]),
-                    createBaseVNode("div", _hoisted_9$7, [
-                      unref(live).self.online ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                        createTextVNode(toDisplayString(unref(live).self.serverName || "Server") + " · Growth " + toDisplayString(Math.round((unref(live).self.growth ?? 0) * 100)) + "%", 1)
-                      ], 64)) : unref(live).self.local?.online || unref(live).connection === "connected" || unref(live).connection === "disconnected" ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                        createTextVNode(toDisplayString(unref(live).self.local?.online ? (unref(live).self.server?.name || "Server") + (unref(live).self.local.growth != null ? " · Growth " + Math.round(unref(live).self.local.growth * 100) + "%" : "") : "Join a server and your dinosaur appears here."), 1)
-                      ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 2 }, [
-                        createTextVNode("The Dino Den: " + toDisplayString(unref(live).connection), 1)
-                      ], 64))
-                    ])
-                  ])
-                ]),
-                createBaseVNode("div", _hoisted_10$6, [
-                  createBaseVNode("div", _hoisted_11$6, [
-                    createVNode(unref(Layers), { class: "h-3.5 w-3.5" }),
-                    _cache[4] || (_cache[4] = createTextVNode(" Overlay: ", -1)),
-                    createBaseVNode("span", {
-                      class: normalizeClass(runtime.value?.visible ? "text-emerald-300" : "text-white/50")
-                    }, toDisplayString(runtime.value?.visible ? "showing" : runtime.value?.game.found ? "hidden (game not focused)" : "waiting for The Isle"), 3)
-                  ]),
-                  unref(live).allies.clan ? (openBlock(), createElementBlock("div", _hoisted_12$5, [
-                    createVNode(unref(Users), { class: "h-3.5 w-3.5" }),
-                    createTextVNode(" Clan [" + toDisplayString(unref(live).allies.clan.tag) + "] · " + toDisplayString(unref(live).allies.allies.length) + " nearby ", 1)
-                  ])) : createCommentVNode("", true)
-                ])
-              ]),
-              unref(live).self.online ? (openBlock(), createElementBlock("div", _hoisted_13$5, [
-                createVNode(_sfc_main$f, {
-                  self: unref(live).self
-                }, null, 8, ["self"])
-              ])) : createCommentVNode("", true)
-            ]),
-            unref(live).self.server?.den ? (openBlock(), createElementBlock("section", _hoisted_14$4, [
-              _cache[9] || (_cache[9] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-              createBaseVNode("div", _hoisted_15$4, [
-                createBaseVNode("div", _hoisted_16$4, [
-                  createBaseVNode("div", {
-                    class: normalizeClass(["relative flex h-12 w-12 items-center justify-center border", unref(voice).transmitting.value ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-glow-green" : unref(voice).connected.value ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-white/10 bg-black/30 text-white/30"])
-                  }, [
-                    createVNode(unref(Radio), { class: "h-6 w-6" })
-                  ], 2),
-                  createBaseVNode("div", null, [
-                    createBaseVNode("div", _hoisted_17$4, [
-                      _cache[6] || (_cache[6] = createTextVNode("Proximity Voice · ", -1)),
-                      createBaseVNode("span", {
-                        class: normalizeClass(unref(voice).connected.value ? "text-emerald-300" : "text-white/50")
-                      }, toDisplayString(voiceLabel.value), 3)
-                    ]),
-                    createBaseVNode("div", _hoisted_18$4, toDisplayString(modeLabel.value), 1),
-                    unref(voice).errorMsg.value ? (openBlock(), createElementBlock("div", _hoisted_19$4, toDisplayString(unref(voice).errorMsg.value), 1)) : createCommentVNode("", true)
-                  ])
-                ]),
-                createBaseVNode("div", _hoisted_20$4, [
-                  createBaseVNode("button", {
-                    type: "button",
-                    class: normalizeClass(["btn btn-ghost !px-3", { "!border-red-400/40 !bg-red-500/15 text-red-200": unref(voice).micMuted.value }]),
-                    title: "Mute microphone",
-                    onClick: _cache[0] || (_cache[0] = ($event) => unref(voice).setMicMuted(!unref(voice).micMuted.value))
-                  }, [
-                    unref(voice).micMuted.value ? (openBlock(), createBlock(unref(MicOff), {
-                      key: 0,
-                      class: "h-4 w-4"
-                    })) : (openBlock(), createBlock(unref(Mic), {
-                      key: 1,
-                      class: "h-4 w-4"
-                    }))
-                  ], 2),
-                  createBaseVNode("button", {
-                    type: "button",
-                    class: normalizeClass(["btn btn-ghost !px-3", { "!border-red-400/40 !bg-red-500/15 text-red-200": unref(voice).deafened.value }]),
-                    title: "Deafen",
-                    onClick: _cache[1] || (_cache[1] = ($event) => unref(voice).setDeafened(!unref(voice).deafened.value))
-                  }, [
-                    unref(voice).deafened.value ? (openBlock(), createBlock(unref(HeadphoneOff), {
-                      key: 0,
-                      class: "h-4 w-4"
-                    })) : (openBlock(), createBlock(unref(Headphones), {
-                      key: 1,
-                      class: "h-4 w-4"
-                    }))
-                  ], 2),
-                  createBaseVNode("button", {
-                    type: "button",
-                    class: normalizeClass(["btn", { "btn-danger": unref(voice).connected.value || unref(voice).status.value === "connecting" }]),
-                    onClick: toggleVoice
-                  }, toDisplayString(unref(voice).connected.value || unref(voice).status.value === "connecting" ? "Disconnect" : "Connect"), 3)
-                ])
-              ]),
-              createBaseVNode("div", _hoisted_21$4, [
-                createBaseVNode("div", null, [
-                  _cache[7] || (_cache[7] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Mic level", -1)),
-                  createBaseVNode("div", _hoisted_22$3, [
-                    createBaseVNode("div", {
-                      class: normalizeClass(["h-full transition-[width] duration-75", unref(voice).transmitting.value ? "bg-emerald-400" : "bg-white/30"]),
-                      style: normalizeStyle({ width: `${Math.round(unref(voice).micLevel.value * 100)}%` })
-                    }, null, 6)
-                  ])
-                ]),
-                createBaseVNode("div", null, [
-                  _cache[8] || (_cache[8] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Incoming", -1)),
-                  createBaseVNode("div", _hoisted_23$3, [
-                    createBaseVNode("div", {
-                      class: "h-full bg-rust-300 transition-[width] duration-75",
-                      style: normalizeStyle({ width: `${Math.round(unref(voice).incomingLevel.value * 100)}%` })
-                    }, null, 4)
-                  ])
-                ])
-              ]),
-              createBaseVNode("button", {
-                type: "button",
-                class: "mt-3 text-xs text-emerald-300/60 hover:text-emerald-300",
-                onClick: _cache[2] || (_cache[2] = ($event) => emit("navigate", "voice"))
-              }, "Voice settings →")
-            ])) : createCommentVNode("", true)
+    const e = createBaseVNode, go = (p) => () => emit("navigate", p);
+    const icon = (on, a, b) => createVNode(on ? a : b, { class: "h-4 w-4" });
+    return () => {
+      const s = live.self, L = s.local, here = s.online || L?.online, growth = s.online ? s.growth : L?.growth, pos = s.position || L?.position;
+      const facts = [
+        here || s.server?.name ? ["Server", s.serverName || s.server?.name || "Unknown", "settings"] : null,
+        here && growth != null ? ["Growth", Math.round(growth * 100) + "%"] : null,
+        ["Overlay", runtime.value?.visible ? "Showing in game" : runtime.value?.game.found ? "Hidden, game not focused" : "Waiting for The Isle", "overlay"],
+        live.allies.clan ? ["Clan [" + live.allies.clan.tag + "]", live.allies.allies.length + " nearby"] : null
+      ].filter(Boolean);
+      const v = voice, busy = v.connected.value || v.status.value === "connecting", off = " !bg-red-500/15 text-red-200";
+      return e("div", { class: "home animate-fade-in" }, [
+        e("div", { class: "min-w-0" }, [
+          e("h1", null, [
+            e("span", null, s.online ? prettyDino(s.dinoClass) : L?.online ? L.dino?.species || "In game" : "Not in game"),
+            s.online && s.isDead ? e("small", { key: "dead" }, " dead") : null
           ]),
-          createBaseVNode("section", _hoisted_24$3, [
-            _cache[10] || (_cache[10] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-            _cache[11] || (_cache[11] = createBaseVNode("div", { class: "eyebrow mb-3 self-start" }, "Minimap", -1)),
-            createVNode(_sfc_main$g, {
-              self: unref(live).self.online ? unref(live).self : unref(live).self.local || unref(live).self,
-              allies: !unref(live).self.online && unref(live).self.local ? [] : unref(live).allies.allies,
-              group: !unref(live).self.online && unref(live).self.local ? unref(live).self.local.group || [] : unref(live).allies.group,
-              "clan-color": unref(live).allies.clan?.color,
-              size: 240,
-              "range-meters": unref(st).s.overlay.minimapRangeMeters,
-              rotate: !!unref(st).s.overlay.minimapRotate,
-              shape: unref(st).s.overlay.minimapShape,
-              "show-allies": unref(st).s.overlay.showAllies,
-              "show-group": unref(st).s.overlay.showGroup
-            }, null, 8, ["self", "allies", "group", "clan-color", "range-meters", "rotate", "shape", "show-allies", "show-group"]),
-            unref(live).self.position ? (openBlock(), createElementBlock("div", _hoisted_25$3, " X " + toDisplayString(Math.round(unref(live).self.position.x / 100)) + " · Y " + toDisplayString(Math.round(unref(live).self.position.y / 100)) + " · " + toDisplayString(Math.round(unref(live).self.yaw ?? 0)) + "° ", 1)) : createCommentVNode("", true),
-            createBaseVNode("button", {
-              type: "button",
-              class: "mt-3 text-xs text-emerald-300/60 hover:text-emerald-300",
-              onClick: _cache[3] || (_cache[3] = ($event) => emit("navigate", "overlay"))
-            }, "Overlay settings →")
-          ])
+          here ? null : e("p", { key: "lead", class: "lead" }, live.connection === "connected" || live.connection === "disconnected" ? "Join a server and your dinosaur appears here." : "The Dino Den: " + live.connection),
+          e("div", { class: "facts" }, facts.map(([k, val, to]) => e(to ? "button" : "div", { key: k, class: "fact", ...to ? { type: "button", onClick: go(to) } : {} }, [e("span", null, k), e("strong", null, val)]))),
+          s.online ? e("section", { key: "vitals", class: "card" }, [createVNode(_sfc_main$f, { self: s })]) : null,
+          s.server?.den ? e("section", { key: "voice", class: "card" }, [
+            e("div", { class: "voice-top" }, [
+              e("div", null, [
+                e("h2", null, "Proximity voice: " + voiceLabel.value),
+                e("p", null, modeLabel.value),
+                v.errorMsg.value ? e("p", { key: "err", class: "err" }, v.errorMsg.value) : null
+              ]),
+              e("button", { type: "button", class: "btn btn-ghost !px-3" + (v.micMuted.value ? off : ""), title: "Mute microphone", "aria-pressed": String(v.micMuted.value), onClick: () => v.setMicMuted(!v.micMuted.value) }, [icon(v.micMuted.value, MicOff, Mic)]),
+              e("button", { type: "button", class: "btn btn-ghost !px-3" + (v.deafened.value ? off : ""), title: "Deafen", "aria-pressed": String(v.deafened.value), onClick: () => v.setDeafened(!v.deafened.value) }, [icon(v.deafened.value, HeadphoneOff, Headphones)]),
+              e("button", { type: "button", class: "btn" + (busy ? " btn-danger" : ""), onClick: toggleVoice }, busy ? "Disconnect" : "Connect")
+            ]),
+            e("div", { class: "meters" }, [
+              e("div", null, [e("span", null, "Mic level"), e("div", { class: "meter" }, [e("i", { class: v.transmitting.value ? "on" : "", style: { width: Math.round(v.micLevel.value * 100) + "%" } })])]),
+              e("div", null, [e("span", null, "Incoming"), e("div", { class: "meter" }, [e("i", { class: "in", style: { width: Math.round(v.incomingLevel.value * 100) + "%" } })])])
+            ]),
+            e("button", { type: "button", class: "link", onClick: go("voice") }, "Voice settings")
+          ]) : null
+        ]),
+        e("section", { class: "map" }, [
+          e("h2", null, [e("span", null, "Minimap"), pos ? e("span", { key: "where", class: "where" }, "X " + Math.round(pos.x / 100) + " · Y " + Math.round(pos.y / 100) + " · " + Math.round((s.position ? s.yaw : L?.yaw) ?? 0) + "°") : null]),
+          createVNode(_sfc_main$g, {
+            self: s.online ? s : L || s,
+            allies: !s.online && L ? [] : live.allies.allies,
+            group: !s.online && L ? L.group || [] : live.allies.group,
+            "clan-color": live.allies.clan?.color,
+            size: 240,
+            "range-meters": st.s.overlay.minimapRangeMeters,
+            rotate: !!st.s.overlay.minimapRotate,
+            shape: st.s.overlay.minimapShape,
+            "show-allies": st.s.overlay.showAllies,
+            "show-group": st.s.overlay.showGroup
+          }),
+          e("button", { type: "button", class: "btn btn-ghost w-full", onClick: go("overlay") }, "Overlay settings")
         ])
       ]);
     };
   }
 });
-const _hoisted_1$a = { class: "flex items-center justify-between gap-4 py-2" };
+const _hoisted_1$a = { class: "keyrow flex items-center justify-between gap-4" };
 const _hoisted_2$a = { class: "min-w-0" };
 const _hoisted_3$a = { class: "text-sm font-semibold text-white/85" };
 const _hoisted_4$9 = {
@@ -4828,7 +4679,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
   }
 });
 const KeyBindingInput = /* @__PURE__ */ _export_sfc(_sfc_main$a, [["__scopeId", "data-v-474ffb78"]]);
-const _hoisted_1$9 = { class: "mx-auto max-w-3xl animate-fade-in" };
+const _hoisted_1$9 = { class: "page animate-fade-in" };
 const _hoisted_2$9 = { class: "panel relative mb-4 p-5" };
 const _hoisted_3$9 = { class: "grid gap-2 sm:grid-cols-3" };
 const _hoisted_4$8 = ["onClick"];
@@ -4838,14 +4689,14 @@ const _hoisted_7$5 = {
   key: 0,
   class: "mt-4 border-t border-white/5 pt-3"
 };
-const _hoisted_8$5 = { class: "flex items-center justify-between gap-4 py-2" };
+const _hoisted_8$5 = { class: "row flex items-center justify-between gap-4" };
 const _hoisted_9$5 = { class: "flex items-center gap-3" };
 const _hoisted_10$5 = { class: "w-14 text-right text-sm text-white/70" };
 const _hoisted_11$5 = {
   key: 1,
   class: "mt-4 border-t border-white/5 pt-3"
 };
-const _hoisted_12$4 = { class: "flex items-center justify-between gap-4 py-2" };
+const _hoisted_12$4 = { class: "row flex items-center justify-between gap-4" };
 const _hoisted_13$4 = { class: "flex items-center gap-3" };
 const _hoisted_14$3 = { class: "w-10 text-right text-sm text-white/70" };
 const _hoisted_15$3 = {
@@ -4904,6 +4755,8 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
       return openBlock(), createElementBlock("div", _hoisted_1$9, [
         _cache[21] || (_cache[21] = createBaseVNode("div", { class: "eyebrow" }, "Proximity voice", -1)),
         _cache[22] || (_cache[22] = createBaseVNode("h1", { class: "panel-title mt-1 mb-5 text-3xl" }, "Voice", -1)),
+        createBaseVNode("div", { class: "cols" }, [
+          createBaseVNode("div", { class: "col-main" }, [
         createBaseVNode("section", _hoisted_2$9, [
           _cache[11] || (_cache[11] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           _cache[12] || (_cache[12] = createBaseVNode("div", { class: "eyebrow mb-3" }, "Transmit mode", -1)),
@@ -4940,8 +4793,8 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
                   min: "0",
                   max: "600",
                   step: "25",
-                  class: "w-36 accent-emerald-400"
-                }, null, 512), [
+                  style: normalizeStyle({ "--fill": (unref(st).s.voice.pttReleaseDelayMs - 0) / 600 * 100 + "%" })
+                }, null, 516), [
                   [
                     vModelText,
                     unref(st).s.voice.pttReleaseDelayMs,
@@ -4972,8 +4825,8 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
                   min: "0.02",
                   max: "0.6",
                   step: "0.01",
-                  class: "w-36 accent-emerald-400"
-                }, null, 512), [
+                  style: normalizeStyle({ "--fill": (unref(st).s.voice.vadThreshold - 0.02) / 0.58 * 100 + "%" })
+                }, null, 516), [
                   [
                     vModelText,
                     unref(st).s.voice.vadThreshold,
@@ -5055,8 +4908,8 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
                 min: "0",
                 max: "2",
                 step: "0.05",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.voice.outputGain - 0) / 2 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.voice.outputGain,
@@ -5076,7 +4929,9 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
               }, null, 6)
             ])
           ])
-        ]),
+        ])
+          ]),
+          createBaseVNode("div", { class: "col-side" }, [
         createBaseVNode("section", _hoisted_28$2, [
           _cache[20] || (_cache[20] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           createVNode(_sfc_main$h, {
@@ -5094,27 +4949,29 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
             showLog.value ? (openBlock(), createElementBlock("pre", _hoisted_30$1, toDisplayString(unref(voice).logLines.value.join("\n") || "No events yet."), 1)) : createCommentVNode("", true)
           ])
         ])
+          ])
+        ])
       ]);
     };
   }
 });
 const VoiceView = /* @__PURE__ */ _export_sfc(_sfc_main$9, [["__scopeId", "data-v-1d2795a6"]]);
-const _hoisted_1$8 = { class: "mx-auto max-w-3xl animate-fade-in" };
+const _hoisted_1$8 = { class: "page animate-fade-in" };
 const _hoisted_2$8 = { class: "panel relative mb-4 p-5" };
-const _hoisted_3$8 = { class: "flex items-start justify-between gap-4" };
+const _hoisted_3$8 = { class: "grid gap-3" };
 const _hoisted_4$7 = { class: "text-xs text-white/40" };
 const _hoisted_5$5 = ["disabled"];
 const _hoisted_6$4 = { class: "mt-3 border-t border-white/5 pt-3" };
 const _hoisted_7$4 = { class: "panel relative mb-4 p-5" };
 const _hoisted_8$4 = {
   key: 0,
-  class: "mb-2 ml-4 border-l border-white/10 pl-4"
+  class: "indent"
 };
 const _hoisted_9$4 = { class: "flex flex-wrap gap-x-5 gap-y-1" };
 const _hoisted_10$4 = ["onUpdate:modelValue"];
 const _hoisted_11$4 = {
   key: 1,
-  class: "row ml-4 border-l border-white/10 pl-4"
+  class: "row indent"
 };
 const _hoisted_12$3 = { class: "ctl" };
 const _hoisted_13$3 = { class: "val" };
@@ -5166,42 +5023,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
           createBaseVNode("b", { class: "text-white/85" }, toDisplayString(unref(st).s.overlay.layoutName), 1),
           createTextVNode(". Positions, sizes and widgets are saved separately for each server.")
         ])) : createCommentVNode("", true),
-        createBaseVNode("section", _hoisted_2$8, [
-          _cache[24] || (_cache[24] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-          createBaseVNode("div", _hoisted_3$8, [
-            createBaseVNode("div", null, [
-              _cache[23] || (_cache[23] = createBaseVNode("div", { class: "text-sm font-semibold text-white/85" }, "Status", -1)),
-              createBaseVNode("div", _hoisted_4$7, [
-                !runtime.value?.game.found ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                  _cache[20] || (_cache[20] = createTextVNode("Waiting for The Isle. Run the game in ", -1)),
-                  _cache[21] || (_cache[21] = createBaseVNode("b", { class: "text-white/70" }, "Windowed Fullscreen", -1)),
-                  _cache[22] || (_cache[22] = createTextVNode(" (borderless); exclusive fullscreen hides overlays.", -1))
-                ], 64)) : runtime.value.visible ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                  createTextVNode("Overlay is showing on the game window.")
-                ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 2 }, [
-                  createTextVNode("Game found. The overlay appears while the game is focused.")
-                ], 64))
-              ])
-            ]),
-            createBaseVNode("button", {
-              type: "button",
-              class: "btn btn-ghost shrink-0",
-              disabled: !runtime.value?.game.found,
-              onClick: _cache[0] || (_cache[0] = ($event) => unref(dd).overlay.setMode(runtime.value?.mode === "edit" ? "none" : "edit"))
-            }, [
-              createVNode(unref(Move), { class: "h-4 w-4" }),
-              createTextVNode(" " + toDisplayString(runtime.value?.editMode ? "Finish arranging" : "Arrange widgets"), 1)
-            ], 8, _hoisted_5$5)
-          ]),
-          createBaseVNode("div", _hoisted_6$4, [
-            createVNode(_sfc_main$h, {
-              modelValue: unref(st).s.overlay.enabled,
-              "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => unref(st).s.overlay.enabled = $event),
-              label: "Overlay enabled",
-              hint: `Toggle in game with ${unref(st).s.hotkeys.toggleOverlay?.label ?? "no key set"}.`
-            }, null, 8, ["modelValue", "hint"])
-          ])
-        ]),
+        createBaseVNode("div", { class: "cols" }, [
+          createBaseVNode("div", { class: "col-main" }, [
         createBaseVNode("section", _hoisted_7$4, [
           _cache[27] || (_cache[27] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           _cache[28] || (_cache[28] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Widgets", -1)),
@@ -5300,8 +5123,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
                 min: "3",
                 max: "20",
                 step: "1",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.overlay.notificationSeconds - 3) / 17 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.overlay.notificationSeconds,
@@ -5355,8 +5178,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
                 min: "160",
                 max: "420",
                 step: "10",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.overlay.minimapSize - 160) / 260 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.overlay.minimapSize,
@@ -5379,8 +5202,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
                 min: "300",
                 max: "4000",
                 step: "100",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.overlay.minimapRangeMeters - 300) / 3700 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.overlay.minimapRangeMeters,
@@ -5425,12 +5248,12 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             createBaseVNode("div", _hoisted_22$1, [
               createBaseVNode("button", {
                 type: "button",
-                class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "!border-emerald-500/50 !bg-emerald-500/15": unref(st).s.overlay.minimapShape === "round" }]),
+                class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "is-on": unref(st).s.overlay.minimapShape === "round" }]),
                 onClick: _cache[16] || (_cache[16] = ($event) => unref(st).s.overlay.minimapShape = "round")
               }, "Round", 2),
               createBaseVNode("button", {
                 type: "button",
-                class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "!border-emerald-500/50 !bg-emerald-500/15": unref(st).s.overlay.minimapShape === "square" }]),
+                class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "is-on": unref(st).s.overlay.minimapShape === "square" }]),
                 onClick: _cache[17] || (_cache[17] = ($event) => unref(st).s.overlay.minimapShape = "square")
               }, "Square", 2)
             ])
@@ -5451,8 +5274,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
                 min: "0.3",
                 max: "1",
                 step: "0.05",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.overlay.opacity - 0.3) / 0.7 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.overlay.opacity,
@@ -5475,8 +5298,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
                 min: "0.75",
                 max: "2",
                 step: "0.05",
-                class: "w-36 accent-emerald-400"
-              }, null, 512), [
+                style: normalizeStyle({ "--fill": (unref(st).s.overlay.scale - 0.75) / 1.25 * 100 + "%" })
+              }, null, 516), [
                 [
                   vModelText,
                   unref(st).s.overlay.scale,
@@ -5488,12 +5311,52 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             ])
           ])
         ])
+          ]),
+          createBaseVNode("div", { class: "col-side" }, [
+        createBaseVNode("section", _hoisted_2$8, [
+          _cache[24] || (_cache[24] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
+          createBaseVNode("div", _hoisted_3$8, [
+            createBaseVNode("div", null, [
+              _cache[23] || (_cache[23] = createBaseVNode("div", { class: "text-sm font-semibold text-white/85" }, "Status", -1)),
+              createBaseVNode("div", _hoisted_4$7, [
+                !runtime.value?.game.found ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
+                  _cache[20] || (_cache[20] = createTextVNode("Waiting for The Isle. Run the game in ", -1)),
+                  _cache[21] || (_cache[21] = createBaseVNode("b", { class: "text-white/70" }, "Windowed Fullscreen", -1)),
+                  _cache[22] || (_cache[22] = createTextVNode(" (borderless); exclusive fullscreen hides overlays.", -1))
+                ], 64)) : runtime.value.visible ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
+                  createTextVNode("Overlay is showing on the game window.")
+                ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 2 }, [
+                  createTextVNode("Game found. The overlay appears while the game is focused.")
+                ], 64))
+              ])
+            ]),
+            createBaseVNode("button", {
+              type: "button",
+              class: "btn btn-ghost shrink-0",
+              disabled: !runtime.value?.game.found,
+              onClick: _cache[0] || (_cache[0] = ($event) => unref(dd).overlay.setMode(runtime.value?.mode === "edit" ? "none" : "edit"))
+            }, [
+              createVNode(unref(Move), { class: "h-4 w-4" }),
+              createTextVNode(" " + toDisplayString(runtime.value?.editMode ? "Finish arranging" : "Arrange widgets"), 1)
+            ], 8, _hoisted_5$5)
+          ]),
+          createBaseVNode("div", _hoisted_6$4, [
+            createVNode(_sfc_main$h, {
+              modelValue: unref(st).s.overlay.enabled,
+              "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => unref(st).s.overlay.enabled = $event),
+              label: "Overlay enabled",
+              hint: `Toggle in game with ${unref(st).s.hotkeys.toggleOverlay?.label ?? "no key set"}.`
+            }, null, 8, ["modelValue", "hint"])
+          ])
+        ])
+          ])
+        ])
       ]);
     };
   }
 });
 const OverlayView = /* @__PURE__ */ _export_sfc(_sfc_main$8, [["__scopeId", "data-v-3b72e626"]]);
-const _hoisted_1$7 = { class: "mx-auto max-w-3xl animate-fade-in" };
+const _hoisted_1$7 = { class: "page animate-fade-in" };
 const _hoisted_2$7 = {
   key: 0,
   class: "mb-4 border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
@@ -5518,11 +5381,12 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
           createBaseVNode("b", { class: "text-white/85" }, toDisplayString(unref(st).s.overlay.layoutName), 1),
           createTextVNode(toDisplayString(unref(st).s.overlay.layoutKey === "den" && !unref(live).self.server?.den ? ". Saved separately for each server. The keys of its own menus appear here while you are on it." : ". Saved separately for each server."), 1)
         ])) : createCommentVNode("", true),
-        _cache[18] || (_cache[18] = createBaseVNode("p", { class: "-mt-3 mb-5 text-xs text-white/40" }, "Letter and number keys pause automatically while you type: after opening the in-game chat with Enter, during a quick burst of typing, or in any text field of this app. Use F-keys or mouse buttons for hotkeys you need while chatting.", -1)),
         hook.value && !hook.value.running ? (openBlock(), createElementBlock("div", _hoisted_2$7, " Global hotkeys are not active in this session" + toDisplayString(hook.value.available ? "" : " (native keyboard hook could not be loaded)") + ". Push-to-talk and overlay keys will not work until the client is restarted. ", 1)) : createCommentVNode("", true),
-        createBaseVNode("section", _hoisted_3$7, [
+        createBaseVNode("div", { class: "cols" }, [
+          createBaseVNode("div", { class: "col-main" }, [
+        unref(live).self.server?.den ? (openBlock(), createElementBlock("section", _hoisted_3$7, [
           _cache[13] || (_cache[13] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-          _cache[14] || (_cache[14] = createBaseVNode("p", { class: "mb-2 text-xs text-white/40" }, "Click a key field, then press the key or mouse button you want. Esc cancels, left mouse button cannot be bound. All hotkeys work while The Isle is focused and are never blocked from the game.", -1)),
+          _cache[14] || (_cache[14] = createBaseVNode("div", { class: "card-title" }, "Voice", -1)),
           unref(live).self.server?.den ? (openBlock(), createBlock(KeyBindingInput, {
             key: "voice.pttKey",
             modelValue: unref(st).s.voice.pttKey,
@@ -5544,9 +5408,9 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
             label: "Toggle deafen",
             hint: "Stops incoming voice and transmit."
           }, null, 8, ["modelValue"])) : createCommentVNode("", true)
-        ]),
+        ])) : createCommentVNode("", true),
         createBaseVNode("section", _hoisted_4$6, [
-          _cache[15] || (_cache[15] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
+          _cache[15] || (_cache[15] = createBaseVNode("div", { class: "card-title" }, "In game", -1)),
           createVNode(KeyBindingInput, {
             modelValue: unref(st).s.hotkeys.toggleMap,
             "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => unref(st).s.hotkeys.toggleMap = $event),
@@ -5626,11 +5490,16 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
             hint: "Makes the overlay clickable so you can drag widgets. Press again or Esc to finish."
           }, null, 8, ["modelValue"])
         ])
+          ]),
+          createBaseVNode("div", { class: "col-side" }, [
+        _cache[18] || (_cache[18] = createBaseVNode("section", { class: "panel help p-5" }, [createBaseVNode("div", { class: "eyebrow" }, "How it works"), createBaseVNode("p", null, "Click a key field, then press the key or mouse button you want. Esc cancels, left mouse button cannot be bound. All hotkeys work while The Isle is focused and are never blocked from the game."), createBaseVNode("p", null, "Letter and number keys pause automatically while you type: after opening the in-game chat with Enter, during a quick burst of typing, or in any text field of this app. Use F-keys or mouse buttons for hotkeys you need while chatting.")], -1))
+          ])
+        ])
       ]);
     };
   }
 });
-const _hoisted_1$6 = { class: "mx-auto max-w-3xl animate-fade-in" };
+const _hoisted_1$6 = { class: "page animate-fade-in" };
 const _hoisted_2$6 = { class: "panel relative mb-4 p-5" };
 const _hoisted_3$6 = { class: "flex items-center gap-4" };
 const _hoisted_4$5 = { class: "min-w-0 flex-1" };
@@ -5654,9 +5523,9 @@ const _hoisted_20$1 = {
   class: "absolute inset-0 flex items-center justify-center bg-steel-950/70 backdrop-blur-[1px]"
 };
 const _hoisted_21$1 = { class: "flex items-center gap-3 border border-amber-400/30 bg-black/80 px-4 py-3 text-sm text-white/80" };
-const _hoisted_1$5 = { class: "mx-auto max-w-3xl animate-fade-in" };
+const _hoisted_1$5 = { class: "page animate-fade-in" };
 const _hoisted_2$5 = { class: "panel relative mb-4 p-5" };
-const _hoisted_3$5 = { class: "flex items-center justify-between gap-4" };
+const _hoisted_3$5 = { class: "grid gap-3" };
 const _hoisted_4$4 = { class: "text-sm font-semibold text-white/85" };
 const _hoisted_5$3 = { class: "text-xs text-white/40" };
 const _hoisted_6$2 = { class: "flex gap-2" };
@@ -5718,12 +5587,8 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
       return openBlock(), createElementBlock("div", _hoisted_1$5, [
         _cache[20] || (_cache[20] = createBaseVNode("div", { class: "eyebrow" }, "Client", -1)),
         _cache[21] || (_cache[21] = createBaseVNode("h1", { class: "panel-title mt-1 mb-5 text-3xl" }, "Settings", -1)),
-        createBaseVNode("section", { class: "panel relative mb-4 p-5" }, [
-          _cache[30] || (_cache[30] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-          _cache[31] || (_cache[31] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Current server", -1)),
-          createBaseVNode("div", { class: "text-lg font-semibold text-white" }, toDisplayString(serverTitle.value), 1),
-          createBaseVNode("div", { class: "text-sm text-white/40" }, toDisplayString(serverText.value), 1)
-        ]),
+        createBaseVNode("div", { class: "cols" }, [
+          createBaseVNode("div", { class: "col-main" }, [
         showVoice.value ? (openBlock(), createElementBlock("section", { key: "voice", class: "panel relative mb-4 p-5" }, [
           _cache[32] || (_cache[32] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           _cache[33] || (_cache[33] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Voice", -1)),
@@ -5734,17 +5599,17 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
               label: "Voice on this server",
               hint: "Connects by itself when your dinosaur is in game. Off: disconnects and stays off."
             }, null, 8, ["modelValue"]),
-            createBaseVNode("div", { class: "mt-3 flex items-center gap-2" }, [
+            createBaseVNode("div", { class: "seg mt-2" }, [
               (openBlock(), createElementBlock(Fragment, null, renderList(voiceModes, (m) => {
                 return createBaseVNode("button", {
                   key: m.id,
                   type: "button",
-                  class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "!border-emerald-500/50 !bg-emerald-500/15": unref(st).s.voice.mode === m.id }]),
+                  class: normalizeClass(["btn btn-ghost !py-1.5 text-xs", { "is-on": unref(st).s.voice.mode === m.id }]),
                   onClick: ($event) => unref(st).s.voice.mode = m.id
                 }, toDisplayString(m.label), 11, ["onClick"]);
               }), 64))
             ]),
-            createBaseVNode("button", { type: "button", class: "mt-3 text-xs text-emerald-300/60 hover:text-emerald-300", onClick: _cache[35] || (_cache[35] = ($event) => emit("navigate", "voice")) }, "Microphone and all voice settings →")
+            createBaseVNode("button", { type: "button", class: "link", onClick: _cache[35] || (_cache[35] = ($event) => emit("navigate", "voice")) }, "Microphone and all voice settings")
           ])) : (openBlock(), createElementBlock("div", { key: 1, class: "flex items-center justify-between gap-4" }, [
             _cache[36] || (_cache[36] = createBaseVNode("div", { class: "text-sm text-white/40" }, "Voice works on The Dino Den and needs its sign-in.", -1)),
             createBaseVNode("button", { type: "button", class: "btn btn-ghost shrink-0", onClick: _cache[37] || (_cache[37] = ($event) => emit("navigate", "voice")) }, "Sign in")
@@ -5766,44 +5631,6 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
             hint: "Banner with the amount, the players and the time left."
           }, null, 8, ["modelValue", "onUpdate:modelValue"])
         ])) : createCommentVNode("", true),
-        createBaseVNode("section", _hoisted_2$5, [
-          _cache[10] || (_cache[10] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-          _cache[11] || (_cache[11] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Updates", -1)),
-          createBaseVNode("div", _hoisted_3$5, [
-            createBaseVNode("div", null, [
-              createBaseVNode("div", _hoisted_4$4, "CrackedClient-TheIsle v" + toDisplayString(unref(upd).info.version), 1),
-              createBaseVNode("div", _hoisted_5$3, toDisplayString(updateText.value), 1)
-            ]),
-            createBaseVNode("div", _hoisted_6$2, [
-              unref(upd).update.status === "ready" ? (openBlock(), createElementBlock("button", {
-                key: 0,
-                type: "button",
-                class: "btn btn-rust",
-                onClick: _cache[0] || (_cache[0] = ($event) => unref(dd).update.install())
-              }, [
-                createVNode(unref(Download), { class: "h-4 w-4" }),
-                _cache[8] || (_cache[8] = createTextVNode(" Restart now", -1))
-              ])) : (openBlock(), createElementBlock("button", {
-                key: 1,
-                type: "button",
-                class: "btn btn-ghost",
-                disabled: unref(upd).update.status === "checking" || unref(upd).update.status === "downloading" || unref(upd).update.status === "disabled",
-                onClick: _cache[1] || (_cache[1] = ($event) => unref(dd).update.check())
-              }, [
-                createVNode(unref(RefreshCw), {
-                  class: normalizeClass(["h-4 w-4", { "animate-spin": unref(upd).update.status === "checking" }])
-                }, null, 8, ["class"]),
-                _cache[9] || (_cache[9] = createTextVNode(" Check now ", -1))
-              ], 8, _hoisted_7$2))
-            ])
-          ]),
-          unref(upd).update.status === "downloading" ? (openBlock(), createElementBlock("div", _hoisted_8$2, [
-            createBaseVNode("div", {
-              class: "h-full bg-emerald-400/70 transition-[width]",
-              style: normalizeStyle({ width: `${unref(upd).update.percent}%` })
-            }, null, 4)
-          ])) : createCommentVNode("", true)
-        ]),
         createBaseVNode("section", _hoisted_9$2, [
           _cache[12] || (_cache[12] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           _cache[13] || (_cache[13] = createBaseVNode("div", { class: "eyebrow mb-1" }, "General", -1)),
@@ -5863,18 +5690,65 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
           _cache[19] || (_cache[19] = createBaseVNode("p", { class: "mt-2 text-xs text-white/30" }, "Only change these for a test environment. Sign out and back in after changing the backend.", -1)),
           createBaseVNode("button", {
             type: "button",
-            class: "mt-3 text-xs text-emerald-300/60 hover:text-emerald-300",
+            class: "link",
             onClick: _cache[7] || (_cache[7] = ($event) => unref(dd).app.openExternal(unref(st).s.siteUrl))
           }, [
             createVNode(unref(ExternalLink), { class: "inline h-3 w-3 align-[-1px]" }),
             _cache[16] || (_cache[16] = createTextVNode(" Open website", -1))
           ])
         ])) : createCommentVNode("", true)
+          ]),
+          createBaseVNode("div", { class: "col-side" }, [
+        createBaseVNode("section", { class: "panel relative mb-4 p-5" }, [
+          _cache[30] || (_cache[30] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
+          _cache[31] || (_cache[31] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Current server", -1)),
+          createBaseVNode("div", { class: "text-lg font-semibold text-white" }, toDisplayString(serverTitle.value), 1),
+          createBaseVNode("div", { class: "text-sm text-white/40" }, toDisplayString(serverText.value), 1)
+        ]),
+        createBaseVNode("section", _hoisted_2$5, [
+          _cache[10] || (_cache[10] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
+          _cache[11] || (_cache[11] = createBaseVNode("div", { class: "eyebrow mb-1" }, "Updates", -1)),
+          createBaseVNode("div", _hoisted_3$5, [
+            createBaseVNode("div", null, [
+              createBaseVNode("div", _hoisted_4$4, "CrackedClient-TheIsle v" + toDisplayString(unref(upd).info.version), 1),
+              createBaseVNode("div", _hoisted_5$3, toDisplayString(updateText.value), 1)
+            ]),
+            createBaseVNode("div", _hoisted_6$2, [
+              unref(upd).update.status === "ready" ? (openBlock(), createElementBlock("button", {
+                key: 0,
+                type: "button",
+                class: "btn btn-rust",
+                onClick: _cache[0] || (_cache[0] = ($event) => unref(dd).update.install())
+              }, [
+                createVNode(unref(Download), { class: "h-4 w-4" }),
+                _cache[8] || (_cache[8] = createTextVNode(" Restart now", -1))
+              ])) : (openBlock(), createElementBlock("button", {
+                key: 1,
+                type: "button",
+                class: "btn btn-ghost",
+                disabled: unref(upd).update.status === "checking" || unref(upd).update.status === "downloading" || unref(upd).update.status === "disabled",
+                onClick: _cache[1] || (_cache[1] = ($event) => unref(dd).update.check())
+              }, [
+                createVNode(unref(RefreshCw), {
+                  class: normalizeClass(["h-4 w-4", { "animate-spin": unref(upd).update.status === "checking" }])
+                }, null, 8, ["class"]),
+                _cache[9] || (_cache[9] = createTextVNode(" Check now ", -1))
+              ], 8, _hoisted_7$2))
+            ])
+          ]),
+          unref(upd).update.status === "downloading" ? (openBlock(), createElementBlock("div", _hoisted_8$2, [
+            createBaseVNode("div", {
+              class: "h-full bg-emerald-400/70 transition-[width]",
+              style: normalizeStyle({ width: `${unref(upd).update.percent}%` })
+            }, null, 4)
+          ])) : createCommentVNode("", true)
+        ])
+          ])
+        ])
       ]);
     };
   }
 });
-const bgUrl = "" + new URL("bg.webp", import.meta.url).href;
 const _hoisted_1$4 = { class: "boot-card" };
 const _hoisted_2$4 = { class: "mt-8 w-72" };
 const _hoisted_3$4 = { class: "flex items-center justify-between text-xs" };
@@ -6021,20 +5895,15 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
       return openBlock(), createElementBlock("div", {
         class: normalizeClass(["boot", { "boot-leave": leaving.value }])
       }, [
-        createBaseVNode("div", {
-          class: "boot-art",
-          style: normalizeStyle({ backgroundImage: `url(${unref(bgUrl)})` })
-        }, null, 4),
         _cache[3] || (_cache[3] = createBaseVNode("div", { class: "boot-glow" }, null, -1)),
         _cache[4] || (_cache[4] = createBaseVNode("div", { class: "boot-grid" }, null, -1)),
         createBaseVNode("div", _hoisted_1$4, [
           createBaseVNode("div", {
             class: normalizeClass(["boot-ring", { "boot-ring-spin": phase.value === "checking" || phase.value === "downloading" || phase.value === "installing", "boot-ring-ok": phase.value === "done", "boot-ring-warn": phase.value === "failed" || phase.value === "blocked" }])
           }, [..._cache[0] || (_cache[0] = [
-            createStaticVNode('<svg class="h-14 w-14" viewBox="0 0 512 512" fill="none"><path d="M392 178 L256 100 L120 178 L120 334 L256 412 L392 334" stroke="#8b5cf6" stroke-width="66" stroke-linejoin="round" stroke-linecap="round"></path><path d="M70 214 L150 236 L132 268 L214 262 L190 306 L300 268 L236 270 L262 226 L176 230 L196 196 Z" fill="#4cc9e0" stroke="#0b0912" stroke-width="16"></path></svg>', 1)
+            createStaticVNode('<svg viewBox="0 0 512 512" fill="none" aria-hidden="true"><path d="M392 178 L256 100 L120 178 L120 334 L256 412 L392 334" stroke="#10061f" stroke-width="66" stroke-linejoin="round" stroke-linecap="round"></path><path d="M70 214 L150 236 L132 268 L214 262 L190 306 L300 268 L236 270 L262 226 L176 230 L196 196 Z" fill="#fff" stroke="#a374ff" stroke-width="16"></path></svg>', 1)
           ])], 2),
-          _cache[1] || (_cache[1] = createBaseVNode("div", { class: "mt-6 font-display text-4xl leading-none text-white", style: { "letter-spacing": ".08em" } }, "CrackedClient-TheIsle", -1)),
-          _cache[2] || (_cache[2] = createBaseVNode("div", { class: "mt-2 text-[11px] uppercase tracking-[0.35em] text-white/30" }, "Evrima", -1)),
+          _cache[1] || (_cache[1] = createStaticVNode('<svg class="wordmark-lg" viewBox="-4 -8 1628 116" role="img" aria-label="CrackedClient-TheIsle"><g fill="#f3f1fa"><path d="M16.1 -3.5L72.1 -4.5L62 17.7L27.5 18.3L20.6 25.4L21.4 67.4L28.5 74.3L73.5 73.5L63.4 95.7L17.9 96.5L-2.5 76.8L-3.5 16.9ZM84.3 64.3L83.1 -4.7L116.2 -5.2Z"/><path opacity="0.84" d="M128.3 3.4L145.4 3.6L163.3 21.8L163 50.8L148.9 64.6L164.6 103.8L137.6 103.5L123.9 67.4L110.9 67.3L110.6 103.3L86.6 103.1L86.7 88.3L111.1 38.5L111.1 46.3L133.1 46.5L139.1 40.5L139.2 31.5L133.2 25.5L117.6 25.4ZM173.6 103.8L174.2 27.8L198.4 4.1L228.4 4.3L252.2 28.5L251.6 104.5L227.6 104.3L227.7 83.3L197.7 83.1L197.6 104.1ZM197.9 61.1L227.9 61.3L228.2 34.3L220.2 26.2L206.2 26.1L198.2 34.1ZM303.8 27L294.2 26.9L287.2 33.8L286.9 61.3L271.3 93.3L262.7 84.6L263.3 24.6L283.4 4.8L314.5 5.1Z"/><path d="M322.5 -3.3L339.7 -3.4L329.3 18.7L312.1 18.8ZM288.7 68.5L295.2 74.9L340.2 74.6L329.9 96.7L284.4 97L278.1 90.9ZM348.7 -3.5L372.7 -3.6L372.9 34.4L382.9 34.3L400.7 -3.8L427.7 -4L405 46.1L429.3 96L402.3 96.1L383.1 58.3L373.1 58.4L373.4 96.4L349.4 96.5ZM439.7 -4.1L505.6 -4.6L495.8 17.5L463.8 17.7L463.9 34.7L499.9 34.5L490.1 56.5L464.1 56.7L464.2 73.7L506.2 73.4L496.3 95.5L440.3 95.9ZM523.5 95.3L515.3 95.4L514.6 -4.6L570.6 -5L570.7 -5L560.4 17L538.8 17.2L539.1 62.1Z"/><path opacity="0.84" d="M580.9 11.7L597 28.9L595 84.9L572.3 106.1L532.2 104.7L543.5 83.1L563 83.8L571.3 76.1L572.7 36.1L569.8 32.9Z"/></g><path fill="#a374ff" d="M640 0L694 0L684 22L648 22L640 30L640 70L648 78L694 78L684 100L640 100L616 76L616 24ZM705 0L729 0L729 78L769 78L759 100L705 100ZM773 0L797 0L797 100L773 100ZM808 0L874 0L864 22L832 22L832 39L868 39L858 61L832 61L832 78L874 78L864 100L808 100ZM885 0L907 0L941 52L941 0L965 0L965 100L943 100L909 48L909 100L885 100ZM976 0L1052 0L1042 22L1026 22L1026 100L1002 100L1002 22L976 22Z"></path><path fill="#a39db8" d="M1071 40L1105 40L1097 60L1071 60ZM1116 0L1192 0L1182 22L1166 22L1166 100L1142 100L1142 22L1116 22ZM1203 0L1227 0L1227 39L1255 39L1255 0L1279 0L1279 100L1255 100L1255 61L1227 61L1227 100L1203 100ZM1290 0L1356 0L1346 22L1314 22L1314 39L1350 39L1340 61L1314 61L1314 78L1356 78L1346 100L1290 100ZM1367 0L1391 0L1391 100L1367 100ZM1422 0L1476 0L1466 22L1432 22L1426 28L1426 34L1431 39L1456 39L1476 57L1476 80L1456 100L1402 100L1412 78L1446 78L1452 72L1452 66L1447 61L1422 61L1402 43L1402 20ZM1487 0L1511 0L1511 78L1551 78L1541 100L1487 100ZM1555 0L1621 0L1611 22L1579 22L1579 39L1615 39L1605 61L1579 61L1579 78L1621 78L1611 100L1555 100Z"></path></svg>', 1)),
           createBaseVNode("div", _hoisted_2$4, [
             createBaseVNode("div", _hoisted_3$4, [
               createBaseVNode("span", {
@@ -6077,7 +5946,7 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
   }
 });
 const BootScreen = /* @__PURE__ */ _export_sfc(_sfc_main$4, [["__scopeId", "data-v-d6176365"]]);
-const _hoisted_1$3 = { class: "mx-auto max-w-5xl animate-fade-in" };
+const _hoisted_1$3 = { class: "page animate-fade-in" };
 const _hoisted_2$3 = { class: "panel relative overflow-hidden" };
 const _hoisted_3$3 = {
   key: 0,
@@ -6433,7 +6302,7 @@ const _sfc_main$3 = /* @__PURE__ */ defineComponent({
   }
 });
 const NewsView = /* @__PURE__ */ _export_sfc(_sfc_main$3, [["__scopeId", "data-v-04c2487c"]]);
-const _hoisted_1$2 = { class: "mx-auto flex h-full max-w-4xl flex-col animate-fade-in" };
+const _hoisted_1$2 = { class: "page narrow flex h-full flex-col animate-fade-in" };
 const _hoisted_2$2 = { class: "mb-4" };
 const _hoisted_3$2 = { class: "mt-1 text-xs text-white/40" };
 const _sfc_main$2 = /* @__PURE__ */ defineComponent({
@@ -6452,7 +6321,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const _hoisted_1$1 = { class: "mx-auto flex h-full max-w-4xl flex-col animate-fade-in" };
+const _hoisted_1$1 = { class: "page narrow flex h-full flex-col animate-fade-in" };
 const _hoisted_2$1 = { class: "mb-4" };
 const _hoisted_3$1 = { class: "mt-1 text-xs text-white/40" };
 const _hoisted_4$1 = { class: "panel relative min-h-0 flex-1" };
@@ -6475,14 +6344,13 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const _hoisted_1 = { class: "relative flex h-screen flex-col overflow-hidden bg-steel-950" };
-const _hoisted_2 = { class: "relative z-10 flex min-h-0 flex-1" };
+const _hoisted_2 = { class: "frame-body" };
 const _hoisted_3 = {
   key: 1,
-  class: "flex flex-1 items-center justify-center text-white/30"
+  class: "loading"
 };
-const _hoisted_4 = { class: "relative min-w-0 flex-1 overflow-y-auto p-6" };
-const _hoisted_5 = { class: "pointer-events-none absolute right-4 top-4 z-20" };
+const _hoisted_4 = {};
+const _hoisted_5 = { class: "popups" };
 const _sfc_main = /* @__PURE__ */ defineComponent({
   __name: "App",
   setup(__props) {
@@ -6571,13 +6439,10 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     });
     if (signedIn.value && live.self.online && st.s.voice.autoConnect) void connectVoice();
     return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1, [
-        createBaseVNode("div", {
-          class: "app-bg",
-          style: normalizeStyle({ backgroundImage: `url(${unref(bgUrl)})` })
-        }, null, 4),
+      return openBlock(), createElementBlock("div", { class: "frame", "data-view": view.value }, [
+        _cache[4] || (_cache[4] = createBaseVNode("div", { class: "app-bg" }, null, -1)),
         _cache[3] || (_cache[3] = createBaseVNode("div", { class: "app-bg-shade" }, null, -1)),
-        createVNode(TitleBar, { class: "relative z-10" }),
+        createVNode(TitleBar),
         createBaseVNode("div", _hoisted_2, [
           gated.value ? (openBlock(), createBlock(BootScreen, {
             key: 0,
@@ -6599,7 +6464,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
             ])
           ], 64))
         ])
-      ]);
+      ], 8, ["data-view"]);
     };
   }
 });

@@ -31,3 +31,5 @@ Releases are signed; the client refuses files that are not.
 ## Notice
 
 Unofficial fan project, not affiliated with The Isle, The Dino Den or Yellowtones. It is based in part on the DinoDen Client; that code and the names belong to their owners. No licence is granted for it.
+
+Home scene: original drawing; animal outlines from PhyloPic, public domain (CC0), by Manuel Brea Lueiro, Michael P. Taylor and Scott Hartman. Typeface: Archivo, SIL Open Font License (`art/archivo-OFL.txt`).

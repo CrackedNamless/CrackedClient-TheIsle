@@ -9626,7 +9626,7 @@ function useQuests() {
   return { state, refresh, tracked, trackedQuests, trackedAchievements };
 }
 const _hoisted_1$4 = { class: "flex min-h-0 flex-1 flex-col" };
-const _hoisted_2$4 = { class: "mb-3 border border-white/[0.06] bg-black/25 px-4 py-2" };
+const _hoisted_2$4 = { class: "qset mb-3 border border-white/[0.06] bg-black/25 px-4 py-2" };
 const _hoisted_3$4 = { class: "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2" };
 const _hoisted_4$4 = { class: "flex flex-wrap gap-1.5" };
 const _hoisted_5$4 = ["title", "onClick"];
@@ -9949,8 +9949,9 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
                   type: "range",
                   min: "1",
                   max: "12",
-                  class: "w-28 accent-emerald-400"
-                }, null, 512), [
+                  class: "w-28 accent-emerald-400",
+                  style: normalizeStyle({ "--fill": (t.value.maxVisible - 1) / 11 * 100 + "%" })
+                }, null, 4), [
                   [
                     vModelText,
                     t.value.maxVisible,

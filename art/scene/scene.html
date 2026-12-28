@@ -1,0 +1,50 @@
+<style>*{margin:0}body{width:1920px;height:1080px;overflow:hidden;background:#0b0a10}canvas{display:block}</style><canvas id=c width=1920 height=1080></canvas>
+<script>
+// Home scene of the client: a prehistoric lake at night. Everything is drawn here; the animals are CC0 silhouettes from phylopic.org.
+let s=20261228;const R=()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},rr=(a,b)=>a+(b-a)*R();
+const W=1920,H=1080,g=c.getContext("2d"),mk=(w=W,h=H)=>new OffscreenCanvas(w,h);
+const img=(u)=>new Promise(r=>{const i=new Image;i.onload=()=>r(i);i.src=u});
+const P=new Float32Array(65536).map(()=>R());const nz=(x,y)=>{const X=Math.floor(x),Y=Math.floor(y),f=x-X,h=y-Y,u=f*f*(3-2*f),v=h*h*(3-2*h),q=(a,b)=>P[((a&255)+((b&255)<<8))];return(q(X,Y)*(1-u)+q(X+1,Y)*u)*(1-v)+(q(X,Y+1)*(1-u)+q(X+1,Y+1)*u)*v};
+const fbm=(x,y,o=5)=>{let a=.5,r=0;for(let i=0;i<o;i++){r+=a*nz(x,y);x*=2.03;y*=2.03;a*=.5}return r};
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),rgb=(a,o=1)=>`rgba(${a.map(Math.round)},${o})`;
+const HAZE=[122,92,196],DARK=[8,7,14];
+function mist(y,h,o,col=[150,120,226],seed=0){const m=mk(480,270),k=m.getContext("2d"),d=k.createImageData(480,270);for(let j=0;j<270;j++){const Y=j*4,e=Math.exp(-(((Y-y)/h)**2));if(e<.01)continue;for(let i=0;i<480;i++){const n=fbm(i/70+seed,j/16+seed*3,5),a=Math.max(0,n*1.9-.55)*e*o,p=(j*480+i)*4;d.data[p]=col[0];d.data[p+1]=col[1];d.data[p+2]=col[2];d.data[p+3]=Math.min(255,a*255)}}k.putImageData(d,0,0);g.imageSmoothingQuality="high";g.drawImage(m,0,0,W,H)}
+function conifer(k,x,y,h,col,lean=0){k.strokeStyle=k.fillStyle=col;const w=h*.017+1;k.beginPath();k.moveTo(x-w,y);k.lineTo(x+lean*h-.6,y-h);k.lineTo(x+lean*h+.6,y-h);k.lineTo(x+w,y);k.fill();const n=Math.round(h/7)+10,bare=rr(.16,.4);for(let i=0;i<n;i++){const t=i/n;if(t<bare&&R()<.8)continue;const yy=y-h*t,xx=x+lean*h*t,L=h*.21*(1-t)**.95*rr(.5,1.15)+h*.003;for(const d of[-1,1]){if(R()<.1)continue;const l=L*rr(.65,1.1),dr=l*rr(.12,.42);k.lineWidth=Math.max(.6,h*.0035);k.beginPath();k.moveTo(xx,yy);k.quadraticCurveTo(xx+d*l*.5,yy-l*.06,xx+d*l,yy+dr);k.stroke();const m=Math.max(4,l/3.2|0);for(let q=1;q<=m;q++){const u=q/m,bx=xx+d*l*u,by=yy+dr*u*u,z=Math.min(h*.028,l*.4)*rr(.5,1.3)*(1.15-u*.6);k.lineWidth=Math.max(.6,h*.0055*(1.2-u*.5));k.beginPath();k.moveTo(bx,by);k.lineTo(bx+d*z*.6,by+z);k.moveTo(bx,by);k.lineTo(bx+d*z*.9,by+z*.15);k.stroke()}}}}
+function frond(k,x,y,a,L,bend,w){const n=Math.max(12,L/6|0);let px=x,py=y;const pts=[];for(let i=0;i<=n;i++){const t=i/n,A=a+bend*t*t;px+=Math.cos(A)*L/n;py+=Math.sin(A)*L/n;pts.push([px,py,A,t])}k.lineWidth=w;k.beginPath();k.moveTo(x,y);for(const p of pts)k.lineTo(p[0],p[1]);k.stroke();for(const[X,Y,A,t]of pts){const z=L*.2*Math.sin(Math.PI*Math.min(1,.12+t*.9))*rr(.8,1.1);for(const d of[-1,1]){const B=A+d*1.05;k.beginPath();k.moveTo(X,Y);k.quadraticCurveTo(X+Math.cos(B)*z*.6,Y+Math.sin(B)*z*.6,X+Math.cos(B)*z+Math.cos(A)*z*.3,Y+Math.sin(B)*z+z*.12);k.lineTo(X+Math.cos(A)*L/n*1.1,Y+Math.sin(A)*L/n*1.1);k.fill()}}}
+function fern(k,x,y,L,col,n=9){k.fillStyle=k.strokeStyle=col;for(let i=0;i<n;i++){const u=(i+.5)/n,a=-Math.PI+Math.PI*u+rr(-.12,.12);frond(k,x+rr(-6,6),y,a,L*rr(.7,1.05),(u<.5?-1:1)*rr(.5,1.05),Math.max(1,L*.01))}}
+function treefern(k,x,y,h,col){k.strokeStyle=k.fillStyle=col;const l=rr(-.12,.12)*h;k.lineWidth=h*.05;k.beginPath();k.moveTo(x,y);k.quadraticCurveTo(x+l*.2,y-h*.5,x+l,y-h);k.stroke();for(let i=0;i<13;i++){const u=(i+.5)/13;frond(k,x+l,y-h,-Math.PI*1.06+Math.PI*1.12*u,h*rr(.5,.66),(u<.5?-1:1)*rr(.9,1.5),Math.max(1,h*.007))}}
+function ridge(base,amp,f,seed,col){const f1=x=>base-(fbm(x/f+seed,seed,6)-.5)*amp*2;g.fillStyle=col;g.beginPath();g.moveTo(0,H);for(let x=0;x<=W;x+=3)g.lineTo(x,f1(x));g.lineTo(W,H);g.fill();return f1}
+const tint=(im,w,col,fl)=>{const h=w*im.naturalHeight/im.naturalWidth,m=mk(Math.ceil(w),Math.ceil(h)),k=m.getContext("2d");if(fl){k.translate(w,0);k.scale(-1,1)}k.drawImage(im,0,0,w,h);k.globalCompositeOperation="source-in";k.fillStyle=col;k.fillRect(-w,0,w*3,h);return m};
+window.draw=async()=>{const [rex,bra,pte]=await Promise.all(["rex2.svg","bra2.svg","pte1.svg"].map(img));
+const MX=1090,MY=245;
+let q=g.createLinearGradient(0,0,0,640);q.addColorStop(0,"#0c0916");q.addColorStop(.35,"#1d1438");q.addColorStop(.7,"#4a3390");q.addColorStop(1,"#9a78e6");g.fillStyle=q;g.fillRect(0,0,W,H);
+for(let i=0;i<260;i++){g.fillStyle=`rgba(235,225,255,${rr(.1,.6)})`;const z=rr(.5,1.5);g.fillRect(rr(0,W),rr(0,330)**1,z,z)}
+q=g.createRadialGradient(MX,MY,60,MX,MY,640);q.addColorStop(0,"rgba(214,190,255,.55)");q.addColorStop(.25,"rgba(164,120,255,.28)");q.addColorStop(1,"rgba(164,120,255,0)");g.fillStyle=q;g.fillRect(0,0,W,H);
+g.save();g.beginPath();g.arc(MX,MY,104,0,7);g.clip();q=g.createRadialGradient(MX-26,MY-26,10,MX,MY,112);q.addColorStop(0,"#fbf6ff");q.addColorStop(.7,"#e0cdff");q.addColorStop(1,"#b796f5");g.fillStyle=q;g.fillRect(MX-110,MY-110,220,220);{const m=mk(110,110),k=m.getContext("2d"),d=k.createImageData(110,110);for(let j=0;j<110;j++)for(let i=0;i<110;i++){const n=fbm(i/22+9,j/22+4,4),p=(j*110+i)*4;d.data[p]=112;d.data[p+1]=82;d.data[p+2]=176;d.data[p+3]=Math.max(0,n-.44)*420}k.putImageData(d,0,0);g.drawImage(m,MX-110,MY-110,220,220)}g.restore();
+{const m=mk(480,270),k=m.getContext("2d"),d=k.createImageData(480,270);for(let j=0;j<170;j++)for(let i=0;i<480;i++){const n=fbm(i/80+3,j/17+1,6),near=Math.exp(-(((i*4-MX)**2+(j*4-MY)**2)/2e5)),a=Math.max(0,n-.47)*3.1*(1-j/190),p=(j*480+i)*4;const C=mix([30,20,58],[190,160,245],near*.75+.12);d.data[p]=C[0];d.data[p+1]=C[1];d.data[p+2]=C[2];d.data[p+3]=Math.min(210,a*255)}k.putImageData(d,0,0);g.drawImage(m,0,0,W,H)}
+const pt=tint(pte,54,"rgb(34,24,62)");g.save();g.translate(830,165);g.rotate(-.12);g.drawImage(pt,0,0);g.restore();g.drawImage(pt,892,212,34,24);
+ridge(520,150,420,2,rgb(mix(HAZE,DARK,.12)));mist(560,60,.7,[176,146,240],1);ridge(560,110,260,7,rgb(mix(HAZE,DARK,.3)));mist(585,46,.8,[168,138,236],5);
+// far shore
+const layer=(n,y0,y1,h0,h1,d,x0=-40,x1=W+40)=>{const a=[];for(let i=0;i<n;i++)a.push([rr(x0,x1),rr(y0,y1)]);a.sort((p,q)=>p[1]-q[1]);for(const[x,y]of a){R()<.16?treefern(g,x,y,rr(h0,h1)*.42,rgb(mix(HAZE,DARK,d+rr(-.04,.04)))):conifer(g,x,y,rr(h0,h1),rgb(mix(HAZE,DARK,d+rr(-.04,.04))),rr(-.02,.02))}};
+layer(150,596,612,50,120,.42);
+g.drawImage(tint(bra,250,rgb(mix(HAZE,DARK,.56))),560,462);g.drawImage(tint(bra,140,rgb(mix(HAZE,DARK,.46)),true),470,536);
+g.fillStyle=rgb(mix(HAZE,DARK,.46));g.beginPath();g.moveTo(0,640);for(let x=0;x<=W;x+=4)g.lineTo(x,607-fbm(x/60,40,4)*9);g.lineTo(W,640);g.fill();mist(606,30,1,[172,142,238],11);
+// lake
+const L0=612,L1=840;{const m=mk(W,L1-L0),k=m.getContext("2d");k.translate(0,L0);k.scale(1,-1);k.drawImage(c,0,0);const wv=mk(W,L1-L0),z=wv.getContext("2d");for(let j=0;j<L1-L0;j++){const o=(nz(j/2.2,3)-.5)*(3+j*.13);z.drawImage(m,0,j,W,1,o,j,W,1)}g.drawImage(wv,0,L0);q=g.createLinearGradient(0,L0,0,L1);q.addColorStop(0,"rgba(46,32,92,.25)");q.addColorStop(1,"rgba(12,10,24,.86)");g.fillStyle=q;g.fillRect(0,L0,W,L1-L0);for(let i=0;i<360;i++){const t=R(),y=L0+3+t*(L1-L0),x=MX+(R()+R()+R()-1.5)*(70+t*250),w=rr(8,46)*(.5+t);g.fillStyle=`rgba(226,206,255,${rr(.08,.5)*(1-t*.65)})`;g.fillRect(x-w/2,y,w,rr(.8,2.2))}}
+mist(616,16,.9,[166,136,232],41);mist(646,30,.5,[180,152,244],17);
+// near shores and big trees
+layer(46,690,730,190,330,.7,-60,470);layer(44,690,730,180,320,.7,1500,W+60);mist(700,70,.75,[118,92,188],23);
+const near=ridge(806,60,330,14,rgb(mix(HAZE,DARK,.86)));
+layer(16,770,830,420,680,.87,-80,330);layer(18,770,830,380,640,.87,1610,W+80);mist(790,70,.4,[104,80,170],29);
+// the hunter
+const rw=520,rx=tint(rex,rw,"rgb(9,7,16)",false),rh=rx.height,RY=near(1060)-rh+16;g.save();g.shadowColor="rgba(178,140,255,.55)";g.shadowBlur=26;g.drawImage(rx,860,RY);g.restore();{const e=mk(rx.width,rx.height),k=e.getContext("2d");k.drawImage(tint(rex,rw,"rgb(190,160,250)"),0,0);k.globalCompositeOperation="destination-out";k.drawImage(rx,-1,2.6);g.globalAlpha=.75;g.drawImage(e,860,RY);g.globalAlpha=1}
+q=g.createLinearGradient(0,790,0,H);q.addColorStop(0,"rgba(11,9,18,0)");q.addColorStop(.3,"rgba(11,9,18,.85)");q.addColorStop(1,"#0b0a10");
+for(let i=0;i<70;i++){const x=rr(-20,W+20);fern(g,x,near(Math.max(0,Math.min(W,x)))+rr(6,34),rr(26,60),"rgb(12,9,22)",7)}
+g.fillStyle=q;g.fillRect(0,780,W,H);
+for(let i=0;i<26;i++){const x=rr(-40,W+40),e=Math.abs(x/W-.5)*2;fern(g,x,rr(960,1090),rr(90,150)+e*110,`rgb(${rr(9,16)|0},${rr(7,12)|0},${rr(17,28)|0})`,9)}
+// no bright gaps in the wood on the right
+g.save();g.translate(1860,715);g.scale(1,.42);q=g.createRadialGradient(0,0,40,0,0,230);q.addColorStop(0,"rgba(20,15,36,.92)");q.addColorStop(.6,"rgba(20,15,36,.8)");q.addColorStop(1,"rgba(20,15,36,0)");g.fillStyle=q;g.fillRect(-240,-240,480,480);g.restore();
+treefern(g,1800,1010,430,"rgb(8,6,14)");treefern(g,70,1000,330,"rgb(8,6,14)");
+q=g.createLinearGradient(0,0,W,0);q.addColorStop(0,"rgba(11,10,16,.6)");q.addColorStop(.4,"rgba(11,10,16,0)");g.fillStyle=q;g.fillRect(0,0,W,H);
+};
+</script>
