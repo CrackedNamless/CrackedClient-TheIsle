@@ -1,0 +1,9 @@
+node_modules/
+stage/
+dist/
+tmp/
+*.pem
+*.log
+settings.json
+layouts.json
+auth.bin

@@ -1,0 +1,5 @@
+# Per second: overlay frames against game frames, from the recordings of fps-ab.ps1
+$g = (Get-Process TheIsleClient-Win64-Shipping).Id; $gp = (Get-CimInstance Win32_Process -Filter "name='CrackedClient-TheIsle.exe'" | ? { $_.CommandLine -match 'gpu-process' }).ProcessId
+$rows = foreach ($f in Get-ChildItem tmp\etw\o*.etl) { $ev = Get-WinEvent -Path $f.FullName -Oldest | ? { $_.Id -eq 42 }; $t0 = $ev[0].TimeCreated; $ev | group { [int][math]::Floor(($_.TimeCreated - $t0).TotalSeconds) } | ? { [int]$_.Name -lt [math]::Floor(($ev[-1].TimeCreated - $t0).TotalSeconds) } | % { [pscustomobject]@{ run = $f.BaseName; o = @($_.Group | ? { $_.ProcessId -eq $gp }).Count; g = @($_.Group | ? { $_.ProcessId -eq $g }).Count } } }
+$rows | group run | % { "$($_.Name.PadRight(6)) " + (($_.Group | % { "$($_.o)>$($_.g)" }) -join '  ') }
+"overlay frames/s -> game FPS"; $rows | group { if ($_.run -like 'off*') { 'hidden' } elseif ($_.o -lt 15) { '00-14' } elseif ($_.o -lt 40) { '15-39' } else { '40+' } } | sort Name | % { "{0,-7} n={1,-3} FPS {2:0.0}" -f $_.Name, $_.Count, ($_.Group | measure g -Average).Average }

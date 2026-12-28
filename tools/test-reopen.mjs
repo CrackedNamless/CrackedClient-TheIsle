@@ -1,0 +1,11 @@
+// The main window stops painting in the tray and paints again when opened. Usage: node test-reopen.mjs. Opens on the second screen.
+import fs from "node:fs"; import path from "node:path"; import { spawn } from "node:child_process";
+const D = path.resolve("tmp/rotest"); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
+fs.cpSync("src/out", D + "/out", { recursive: true }); fs.copyFileSync("src/package.json", D + "/package.json"); fs.symlinkSync(path.resolve("src/node_modules"), D + "/node_modules", "junction");
+fs.appendFileSync(D + "/out/main/index.js", `
+;(async () => { const el = require("electron"), w = (ms) => new Promise((r) => setTimeout(r, ms)), say = (...a) => console.log("T>", ...a);
+try { await el.app.whenReady(); await w(5000); const js = (c) => mainWin.webContents.executeJavaScript(c), st = async (n) => { const p = (await mainWin.webContents.capturePage()).toBitmap(); const c = new Set(); for (let i = 0; i < p.length; i += 4004) c.add(p.readUInt32LE(i - i % 4)); say(n, "| style:", JSON.stringify(await js("document.body.style.contentVisibility")), "| canvas visible:", await js("[...document.querySelectorAll('canvas')].map((c) => c.checkVisibility()).join()"), "| colours on screen:", c.size); };
+  await st("open"); mainWin.close(); await w(800); say("in the tray, visible:", mainWin.isVisible(), await js("document.body.style.contentVisibility")); mainWin.showInactive(); await w(1200); await st("opened again"); mainWin.minimize(); await w(800); say("minimised:", await js("document.body.style.contentVisibility")); mainWin.restore(); await w(1200); await st("restored"); require("fs").writeFileSync(${JSON.stringify(path.resolve("shots/reopen.png"))}, (await mainWin.webContents.capturePage()).toPNG());
+} catch (e) { say("FAIL", e.stack); } process.exit(0); })();`);
+fs.rmSync("tmp/prof17", { recursive: true, force: true });
+const c = spawn(path.resolve("tmp/el/electron.exe"), [D, "--user-data-dir=" + path.resolve("tmp/prof17")], { env: { ...process.env, CRACKED_HEADLESS: "1" } }); const k = setTimeout(() => c.kill(), 40e3); for (const s of [c.stdout, c.stderr]) s.on("data", (d) => process.stdout.write(d)); c.on("exit", () => { clearTimeout(k); process.exit(0); });

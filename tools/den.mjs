@@ -1,0 +1,11 @@
+const list = await (await fetch("http://127.0.0.1:9336/json")).json(); const t = list.find((x) => x.url.includes("index.html"));
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener("open", r)); let id = 0; const p = new Map(); ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); p.get(m.id)?.(m); });
+const ev = async (x) => (await new Promise((r) => { p.set(++id, r); ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression: x, awaitPromise: true, returnByValue: true } })); })).result?.result?.value;
+const w = (ms) => new Promise((r) => setTimeout(r, ms)), txt = async () => (await ev("document.body.innerText")).replace(/\s+/g, " ").slice(0, 330);
+console.log("A signed out:", await txt());
+await ev("window.crackedClient.auth.start().then(()=>1)"); await w(9000);
+console.log("B auth:", await ev("window.crackedClient.auth.state().then(JSON.stringify)")); console.log("B text:", await txt());
+console.log("B voice:", await ev("window.__dd.voice.status.value"));
+await fetch("http://127.0.0.1:8799/toggle"); await ev("window.crackedClient.update.check().then(()=>1)"); await w(1500);
+await ev("[...document.querySelectorAll('.nav-item')].find(x=>x.innerText.includes('Quests')).click()"); await w(500);
+console.log("C server closed access:", await txt(), "| token:", await ev("window.crackedClient.auth.token().then(String)")); ws.close();

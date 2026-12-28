@@ -1,0 +1,12 @@
+import realFs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { EventEmitter } from "node:events";
+const src = realFs.readFileSync("src/out/main/index.js", "utf8"), dir = path.resolve("tmp/keys-test"); realFs.rmSync(dir, { recursive: true, force: true }); realFs.mkdirSync(dir, { recursive: true }); const file = dir + "/settings.json";
+const top = src.slice(src.indexOf("const VITAL_STEP"), src.indexOf("const settings = new SettingsStore();"));
+const make = () => new Function("node_events", "electron", "fs", "path", "DEFAULT_BACKEND_URL", "DEFAULT_SITE_URL", "setTimeout", "clearTimeout", top + "return new SettingsStore();")({ EventEmitter }, { app: { getPath: () => dir, isPackaged: true } }, realFs, path, "b", "s", () => 1, () => {});
+const lab = (s) => s.get().hotkeys.inventory?.label + " " + s.get().hotkeys.decline?.label;
+let s = make(); assert.equal(lab(s), "F4 F7"); const old = JSON.parse(realFs.readFileSync(process.env.APPDATA + "/CrackedClient-TheIsle/settings.json", "utf8"));
+realFs.writeFileSync(file, JSON.stringify(old)); s = make(); assert.equal(lab(s), "F4 F7"); for (const k of Object.keys(old.hotkeys)) if (!["inventory", "decline"].includes(k)) assert.deepEqual(s.get().hotkeys[k], old.hotkeys[k]); assert.deepEqual(s.get().overlay.placements, old.overlay.placements);
+s.patch("hotkeys", { inventory: old.hotkeys.inventory, decline: old.hotkeys.decline }); s.flush(); assert.equal(lab(make()), "F7 F4", "changing them back by hand is kept");
+delete old.hotkeysVersion; old.hotkeys.inventory = { type: "key", code: 60, label: "F2" }; realFs.writeFileSync(file, JSON.stringify(old)); assert.equal(lab(make()), "F2 F4", "own choice kept");
+const i = src.indexOf("  matches(b, e) {"), j = src.indexOf("\n}\nconst hotkeys = new Hotkeys();"), st = make(); st.patch("hotkeys", { inventory: { type: "key", code: 62 }, decline: { type: "key", code: 65 } });
+const h = new Function("EE", "settings", "isTypingKey", "return new (class extends EE { isTyping(){return false} track(){} " + src.slice(i, j) + "})()")(EventEmitter, st, () => false); const got = []; for (const e of ["inventory", "decline"]) h.on(e, () => got.push(e));
+const k = (code, alt) => h.dispatch({ type: "key", code, down: true, alt }); k(62); k(65); k(62, true); assert.deepEqual(got, ["inventory", "decline"]); console.log("keys: all passed");
