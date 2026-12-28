@@ -71,6 +71,20 @@ public static class SR {
     using (Bitmap b = Grab(W / 2.0, -1220, 58, 960, 5, 960, 5))
       return Near(b, 5, 2, 153, 224, 236, 14) && Near(b, 450, 2, 153, 224, 236, 14) && !Near(b, 920, 2, 153, 224, 236, 40);
   }
+  static bool Line(Color c) { return c.G > 150 && c.B > 150 && c.B - c.R > 40 && c.G - c.R > 35; }
+  // 0: no page of the game is open, 1: only the bar with "Back", 2: the frame of the Tab page.
+  public static int Page() {
+    using (Bitmap b = Grab(W / 2.0, -1200, 1284, 2400, 48, 1200, 48)) {
+      int frame = 0, bar = 0, n = 0;
+      for (int x = 20; x < 1180; x += 29) {
+        n++;
+        if (Line(b.GetPixel(x, 2)) || Line(b.GetPixel(x, 26)) || Line(b.GetPixel(x, 46))) continue;
+        if (Line(b.GetPixel(x, 13)) || Line(b.GetPixel(x, 14))) frame++;
+        if (Line(b.GetPixel(x, 37)) || Line(b.GetPixel(x, 38)) || Line(b.GetPixel(x, 39))) bar++;
+      }
+      return frame > n * 0.6 ? 2 : bar > n * 0.6 ? 1 : 0;
+    }
+  }
   public static double Growth() {
     using (Bitmap b = Grab(W / 2.0, -270, 1161, 1470, 5, 1470, 5)) {
       if (!Near(b, 9, 2, 153, 223, 235, 30) || !Near(b, 1461, 2, 153, 223, 235, 60)) return -1;
@@ -111,20 +125,22 @@ function HudMessage { $v = [SR]::Hud(); @{ t = 'hud'; stamina = $v[0]; hunger = 
 if ($TestFiles) {
   foreach ($f in $TestFiles.Split(',')) {
     [SR]::UseFile($f); $sw = [Diagnostics.Stopwatch]::StartNew()
-    $o = HudMessage; $o.file = Split-Path $f -Leaf; $o.ms = $sw.ElapsedMilliseconds; $o.open = [SR]::PanelOpen(); Emit $o
+    $o = HudMessage; $o.file = Split-Path $f -Leaf; $o.ms = $sw.ElapsedMilliseconds; $o.open = [SR]::PanelOpen(); $o.page = [SR]::Page(); Emit $o
     if ($o.open) { $sw.Restart(); $p = PanelMessage; $p.ms = $sw.ElapsedMilliseconds; Emit $p }
   }
   exit
 }
 [void][SR]::SetProcessDPIAware()
 Emit @{ t = 'ready'; ocr = [bool]$ocr }
-$nextHud = 0; $nextPanel = 0; $nextAlive = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
+$page = 0; $pageAt = 0; $nextHud = 0; $nextPanel = 0; $nextAlive = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
   Start-Sleep -Milliseconds $(if ($HudOnly) { $Every } else { 120 })
   $now = $clock.ElapsedMilliseconds
   if ($now -ge $nextAlive) { $nextAlive = $now + 3000; if ($ParentPid -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit } }
   try {
     if (-not [SR]::Locate()) { Start-Sleep -Milliseconds 350; continue }
+    $p = [SR]::Page()
+    if ($p -ne $page -or ($p -and $now - $pageAt -ge 1000)) { $page = $p; $pageAt = $now; Emit @{ t = 'page'; page = $p } }
     if (-not $HudOnly -and $now -ge $nextPanel -and $ocr -and [SR]::PanelOpen()) { Emit (PanelMessage); $nextPanel = $clock.ElapsedMilliseconds + 500 }
     elseif ($now -ge $nextHud) { $nextHud = $now + $(if ($HudOnly) { 0 } else { $Every }); Emit (HudMessage) }
   } catch { Emit @{ t = 'error'; message = "$($_.Exception.Message)" }; Start-Sleep -Seconds 2 }

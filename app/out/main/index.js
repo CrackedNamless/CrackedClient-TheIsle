@@ -884,6 +884,43 @@ const READER_MAX_FAILURES = 4;
  * nothing is sent anywhere. Only active while the game runs, the option is on
  * and The Dino Den has no live data for us.
  */
+/** The key hides the overlay at once; if the page is not on the screen by then, it comes back. */
+const PAGE_GUESS_MS = 900;
+const PAGE_STALE_MS = 5e3;
+/** Whether the game's own page (Tab) is open: the overlay would cover it. */
+const gamePage = {
+  seen: 0,
+  at: 0,
+  guessUntil: 0,
+  timer: null,
+  open() {
+    const now = Date.now();
+    return !!this.seen && now - this.at < PAGE_STALE_MS || now < this.guessUntil;
+  },
+  update(page) {
+    if (page && !this.seen || !page && this.seen) console.log("[Overlay] game page " + (page ? "open" : "closed"));
+    this.seen = page;
+    this.at = Date.now();
+    if (page) this.guessUntil = 0;
+    this.sync();
+  },
+  /** Tab was pressed in the game. */
+  key() {
+    if (this.open() || !localPosition.reader || !localPosition.readerReady) return;
+    this.guessUntil = Date.now() + PAGE_GUESS_MS;
+    this.sync();
+  },
+  sync() {
+    clearTimeout(this.timer);
+    const now = Date.now(), until = Math.max(this.guessUntil, this.seen ? this.at + PAGE_STALE_MS : 0);
+    if (until > now) this.timer = setTimeout(() => this.sync(), until - now + 5);
+    const open = this.open();
+    if (open === this.was) return;
+    this.was = open;
+    syncOverlay();
+  },
+  was: false
+};
 class LocalPosition extends node_events.EventEmitter {
   fix = null;
   stats = null;
@@ -1200,6 +1237,15 @@ class LocalPosition extends node_events.EventEmitter {
     return out;
   }
   onMessage(m) {
+    if (m.t === "ready") this.readerReady = true;
+    if (m.t === "page") {
+      // The icons cannot be seen behind the page: that is not leaving the server.
+      if (m.page === 2 && this.inWorld) {
+        this.goneSince = 0;
+        this.statsAt = Date.now();
+      }
+      return gamePage.update(m.page);
+    }
     if (live.self.online) {
       if (m.t === "hud" && this.readerDen) this.onDenHud(m);
       else if (m.t === "ready") {
@@ -1217,7 +1263,7 @@ class LocalPosition extends node_events.EventEmitter {
       const next = {};
       for (const k of ["stamina", "hunger", "thirst"]) if (typeof m[k] === "number" && m[k] >= 0) next[k] = Math.round(Math.min(1, m[k]) * 100) / 100;
       const seen = Object.keys(next).length > 0;
-      this.look(seen);
+      if (seen || gamePage.seen !== 2) this.look(seen);
       if (!seen) return;
       this.statsAt = Date.now();
       const merged = { ...this.stats, ...next };
@@ -1242,7 +1288,7 @@ class LocalPosition extends node_events.EventEmitter {
   /** Start or stop the screen reader process depending on whether it is needed. */
   supervise() {
     const o = settings.get().overlay, den = !!live.self.online;
-    const wanted = !!this.timer && gameWindow.state.found && o.enabled && (den ? o.showVitals !== false : o.otherServers !== false);
+    const wanted = !!this.timer && gameWindow.state.found && o.enabled && (den || o.otherServers !== false);
     if (this.reader && this.readerDen !== den) {
       this.stopReader();
       this.wantedSince = this.lastStart = 0;
@@ -1275,6 +1321,7 @@ class LocalPosition extends node_events.EventEmitter {
       return;
     }
     this.reader = child;
+    this.readerReady = false;
     let buf = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (d) => {
@@ -1297,6 +1344,7 @@ class LocalPosition extends node_events.EventEmitter {
       if (this.reader !== child) return;
       this.reader = null;
       this.failures++;
+      if (gamePage.seen) gamePage.update(0);
       console.warn("[ScreenReader] stopped:", why);
     };
     child.on("error", (e) => gone(e.message));
@@ -1306,6 +1354,7 @@ class LocalPosition extends node_events.EventEmitter {
     const child = this.reader;
     this.reader = null;
     if (child) child.kill();
+    if (gamePage.seen) gamePage.update(0);
   }
 }
 const localPosition = new LocalPosition();
@@ -3194,6 +3243,7 @@ class Hotkeys extends node_events.EventEmitter {
     this.track(e, now);
     const suppressed = e.type === "key" && isTypingKey(e.code) && (wasTyping || this.chatOpen || this.typingFocus);
     if (this.matches(s.voice.pttKey, e) && (!e.down || !suppressed)) this.emit("ptt", e.down);
+    if (e.down && e.type === "key" && e.code === UiohookKey.Tab && !this.chatOpen && !this.typingFocus && overlayMode === "none" && gameWindow.state.foreground && ![UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta].some((c) => this.pressed.has("key:" + c))) gamePage.key();
     if (!e.down || suppressed) return;
     if (this.matches(s.hotkeys.toggleOverlay, e)) this.emit("toggleOverlay");
     if (this.matches(s.hotkeys.toggleMinimap, e)) this.emit("toggleMinimap");
@@ -4135,7 +4185,7 @@ function syncOverlay() {
   const s = settings.get();
   const g = gameWindow.state;
   const signedIn = auth.getState().status === "signed-in";
-  const shouldShow = s.overlay.enabled && g.found && !!g.bounds && (g.foreground || overlayMode !== "none");
+  const shouldShow = s.overlay.enabled && g.found && !!g.bounds && (g.foreground && !gamePage.open() || overlayMode !== "none");
   if (g.bounds) {
     const b = overlayWin.getBounds();
     if (b.x !== g.bounds.x || b.y !== g.bounds.y || b.width !== g.bounds.width || b.height !== g.bounds.height) {
