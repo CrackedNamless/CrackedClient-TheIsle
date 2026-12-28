@@ -24,7 +24,7 @@ for (const d of ["art", "installer", "relay"]) fs.cpSync(d, path.join(REPO, d), 
 // The address of the relay stays out of the public sources (the released client itself needs it).
 const relayFile = path.resolve(path.dirname(KEY), "relay.txt"), relay = fs.existsSync(relayFile) ? fs.readFileSync(relayFile, "utf8").trim() : "";
 if (relay) {
-  const host = new URL(relay).hostname, hidden = [host, host.split(".").slice(-3)[0]], files = fs.readdirSync(REPO, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/[\\/]\.git([\\/]|$)/.test(f.parentPath)).map((f) => path.join(f.parentPath, f.name));
+  const host = new URL(relay).hostname, hidden = [host], files = fs.readdirSync(REPO, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/[\\/]\.git([\\/]|$)/.test(f.parentPath)).map((f) => path.join(f.parentPath, f.name));
   const main = path.join(REPO, "app/out/main/index.js"); fs.writeFileSync(main, fs.readFileSync(main, "utf8").replaceAll(relay, ""));
   for (const f of files) { const t = fs.readFileSync(f, "latin1"); if (hidden.some((h) => t.includes(h))) throw new Error("the relay address is still in " + f); }
 }

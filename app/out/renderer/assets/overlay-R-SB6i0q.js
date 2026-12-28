@@ -2051,7 +2051,6 @@ const _hoisted_16$2 = ["onClick"];
 const _hoisted_17$2 = { class: "flex cursor-pointer items-center gap-1.5 text-[11px] text-white/60" };
 /** Widgets that have something to show on this server ({ kind, den }). */
 function serverOffers(server, key) {
-  if (key === "group") return false;
   if (server?.den) return key !== "prime";
   return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime" || key === "group");
 }
