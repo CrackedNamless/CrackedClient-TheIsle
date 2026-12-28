@@ -5110,6 +5110,12 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
               "onUpdate:modelValue": ($event) => unref(st).s.overlay.showGroupStats = $event,
               label: "Group widget",
               hint: "The same stats in their own widget. Move and size it under Arrange widgets."
+            }, null, 8, ["modelValue", "onUpdate:modelValue"]),
+            createVNode(_sfc_main$h, {
+              modelValue: unref(st).s.overlay.showNameBars !== false,
+              "onUpdate:modelValue": ($event) => unref(st).s.overlay.showNameBars = $event,
+              label: "Bars over dinosaurs",
+              hint: "The same stats over the dinosaur, next to the name the game shows. The client finds the name in the picture of your screen, only while a member who shares stats is close. Turn off if it costs too many FPS."
             }, null, 8, ["modelValue", "onUpdate:modelValue"])
           ], 64)) : createCommentVNode("", true),
           serverOffers(unref(live).self.server, "prime") ? (openBlock(), createBlock(_sfc_main$h, {

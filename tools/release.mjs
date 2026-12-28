@@ -19,7 +19,7 @@ run(process.execPath, ["tools/installer.mjs", "dist/CrackedClient-TheIsle-Setup.
 for (const d of ["app", "tools", "art", "installer", "relay"]) fs.rmSync(path.join(REPO, d), { recursive: true, force: true });
 fs.cpSync("src/out", path.join(REPO, "app/out"), { recursive: true }); fs.copyFileSync("src/package.json", path.join(REPO, "app/package.json"));
 const local = /Users.{1,2}Admin|Cracke.?Client/; // scripts tied to this PC stay here
-for (const f of fs.readdirSync("tools")) if (!(f.endsWith(".sh") && local.test(fs.readFileSync("tools/" + f, "utf8")))) fs.cpSync("tools/" + f, path.join(REPO, "tools", f));
+for (const f of fs.readdirSync("tools")) if (!(f.endsWith(".sh") && local.test(fs.readFileSync("tools/" + f, "utf8")))) fs.cpSync("tools/" + f, path.join(REPO, "tools", f), { recursive: true });
 for (const d of ["art", "installer", "relay"]) fs.cpSync(d, path.join(REPO, d), { recursive: true, filter: (p) => !/[\\/](\.wrangler|node_modules)([\\/]|$)/.test(p) });
 // The address of the relay stays out of the public sources (the released client itself needs it).
 const relayFile = path.resolve(path.dirname(KEY), "relay.txt"), relay = fs.existsSync(relayFile) ? fs.readFileSync(relayFile, "utf8").trim() : "";

@@ -8106,6 +8106,7 @@ const DEFAULT_SETTINGS = {
     otherServers: true,
     showPrime: true,
     showGroupStats: true,
+    showNameBars: true,
     showWallet: true,
     showRain: true,
     minimapShape: "round",
