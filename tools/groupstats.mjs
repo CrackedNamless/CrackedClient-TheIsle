@@ -3,7 +3,9 @@ import fs from "node:fs"; import path from "node:path"; import { fileURLToPath }
 const S = process.argv[2], A = "out/renderer/assets/", F = { main: "out/main/index.js", ix: A + "index-B4mhdEDq.js", ov: A + "overlay-R-SB6i0q.js", sh: A + "SocialHub-Bs_qHbVL.js" };
 const T = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, fs.readFileSync(path.join(S, f), "utf8")]));
 const rep = (k, a, b, n = 1) => { const c = T[k].split(a).length - 1; if (c !== n) throw new Error(`${k}: expected ${n}, found ${c}: ${a.slice(0, 110)}`); T[k] = T[k].split(a).join(b); };
-const RELAY = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "release.json"), "utf8")).relay || "";
+// Kept outside the project, next to the signing key: the address is not part of the published sources.
+const RELAY_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../release-key/relay.txt"), RELAY = fs.existsSync(RELAY_FILE) ? fs.readFileSync(RELAY_FILE, "utf8").trim() : "";
+if (RELAY && !/^wss:\/\/[\w.-]+\/v1$/.test(RELAY)) throw new Error("bad address in relay.txt");
 const ON = !!RELAY || process.env.GROUP_UI === "1"; // without a relay there is nothing to switch on: no options, no widget
 
 /* ---------------------------------------------------------------- main */
@@ -364,4 +366,4 @@ rep("ix", `          serverOffers(unref(live).self.server, "prime") ? (openBlock
             }, null, 8, ["modelValue", "onUpdate:modelValue"])
           ], 64)) : createCommentVNode("", true),
           serverOffers(unref(live).self.server, "prime") ? (openBlock(), createBlock(_sfc_main$h, {`);
-for (const [k, f] of Object.entries(F)) fs.writeFileSync(path.join(S, f), T[k]); console.log("groupstats ok", RELAY || "(no relay address yet)");
+for (const [k, f] of Object.entries(F)) fs.writeFileSync(path.join(S, f), T[k]); console.log("groupstats ok", RELAY ? "(relay address set)" : "(no relay address yet)");

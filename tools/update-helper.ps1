@@ -11,9 +11,10 @@ $job = Get-Content -Raw -Encoding UTF8 -LiteralPath "$dir\job.json" | ConvertFro
 $log = "$dir\update.log"
 $back = "$dir\previous"
 function Say($t) { Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + " " + $t) }
-function Mine { @(Get-Process | Where-Object { $_.Path -eq $job.exe }) }
+# Asked by name first: looking up the path of every program takes seconds.
+function Mine { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($job.exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $job.exe }) }
 function CloseAll($seconds) {
-  for ($i = 0; $i -lt $seconds * 2 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 500 }
+  for ($i = 0; $i -lt $seconds * 5 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 200 }
   Mine | Stop-Process -Force -ErrorAction SilentlyContinue
   for ($i = 0; $i -lt 20 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 250 }
 }
@@ -22,10 +23,8 @@ function Put($from) {
   return $LASTEXITCODE -lt 8
 }
 function Open { Start-Process -FilePath $job.exe -WorkingDirectory $job.home -ArgumentList $job.args }
-Set-Content -LiteralPath "$dir\began" -Value "1"
 $ok = $false
 try {
-  CloseAll 30
   if (Test-Path -LiteralPath $back) { Remove-Item -LiteralPath $back -Recurse -Force }
   foreach ($f in Get-ChildItem -LiteralPath $job.stage -Recurse -File) {
     $rel = $f.FullName.Substring($job.stage.Length).TrimStart("\")
@@ -36,9 +35,13 @@ try {
       Copy-Item -LiteralPath $old -Destination $to
     }
   }
+  # The client closes when it sees this file.
+  Set-Content -LiteralPath "$dir\began" -Value "1"
+  CloseAll 6
+  Say "client closed"
   $ok = Put $job.stage
   Say "version $($job.version): files copied = $ok"
-} catch { Say "version $($job.version): $($_.Exception.Message)" }
+} catch { Set-Content -LiteralPath "$dir\began" -Value "1"; CloseAll 6; Say "version $($job.version): $($_.Exception.Message)" }
 if (-not $ok -and (Test-Path -LiteralPath $back)) { [void](Put $back) }
 Open
 if ($ok) {

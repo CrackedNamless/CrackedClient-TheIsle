@@ -5591,7 +5591,7 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
         case "downloading":
           return `Downloading ${u.version}: ${u.percent}%`;
         case "ready":
-          return u.waiting ? `Version ${u.version} is ready. It installs by itself as soon as you leave the server.` : `Version ${u.version} is ready, restarting…`;
+          return u.waiting ? `Version ${u.version} is ready. It installs by itself as soon as you close the open panel.` : `Version ${u.version} is ready, restarting…`;
         case "up-to-date":
           return `You are on the latest version (${u.version}). New ones install by themselves.`;
         case "error":

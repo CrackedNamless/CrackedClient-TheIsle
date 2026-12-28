@@ -3156,11 +3156,11 @@ const updater = new Updater();
 const UPDATE_REPO = "CrackedNamless/CrackedClient-TheIsle";
 /** Releases are signed: whoever only controls the download cannot install anything. */
 const UPDATE_KEY = "MCowBQYDK2VwAyEAgiKgXB+PIOW3HDH+kvbTv/ewGGhg4DGGl6wwfAXgbIg=";
-const UPDATE_HELPER = "# Written and started by CrackedClient-TheIsle: waits until it is closed, swaps its files and starts it again.\nparam([switch]$Go)\n$ErrorActionPreference = \"Stop\"\nif (-not $Go) {\n  # Starts itself once more, on its own: what the client starts directly is closed together with it.\n  Start-Process -FilePath \"$PSHOME\\powershell.exe\" -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -ArgumentList \"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `\"$PSCommandPath`\" -Go\"\n  exit\n}\n$dir = $PSScriptRoot\n$job = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$dir\\job.json\" | ConvertFrom-Json\n$log = \"$dir\\update.log\"\n$back = \"$dir\\previous\"\nfunction Say($t) { Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format \"yyyy-MM-dd HH:mm:ss\") + \" \" + $t) }\nfunction Mine { @(Get-Process | Where-Object { $_.Path -eq $job.exe }) }\nfunction CloseAll($seconds) {\n  for ($i = 0; $i -lt $seconds * 2 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 500 }\n  Mine | Stop-Process -Force -ErrorAction SilentlyContinue\n  for ($i = 0; $i -lt 20 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 250 }\n}\nfunction Put($from) {\n  & \"$env:SystemRoot\\System32\\robocopy.exe\" $from $job.home /E /IS /IT /R:20 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null\n  return $LASTEXITCODE -lt 8\n}\nfunction Open { Start-Process -FilePath $job.exe -WorkingDirectory $job.home -ArgumentList $job.args }\nSet-Content -LiteralPath \"$dir\\began\" -Value \"1\"\n$ok = $false\ntry {\n  CloseAll 30\n  if (Test-Path -LiteralPath $back) { Remove-Item -LiteralPath $back -Recurse -Force }\n  foreach ($f in Get-ChildItem -LiteralPath $job.stage -Recurse -File) {\n    $rel = $f.FullName.Substring($job.stage.Length).TrimStart(\"\\\")\n    $old = Join-Path $job.home $rel\n    if (Test-Path -LiteralPath $old) {\n      $to = Join-Path $back $rel\n      New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null\n      Copy-Item -LiteralPath $old -Destination $to\n    }\n  }\n  $ok = Put $job.stage\n  Say \"version $($job.version): files copied = $ok\"\n} catch { Say \"version $($job.version): $($_.Exception.Message)\" }\nif (-not $ok -and (Test-Path -LiteralPath $back)) { [void](Put $back) }\nOpen\nif ($ok) {\n  for ($i = 0; $i -lt 90 -and -not (Test-Path -LiteralPath \"$dir\\works\"); $i++) { Start-Sleep -Seconds 1 }\n  if (Test-Path -LiteralPath \"$dir\\works\") { Say \"version $($job.version) works\" }\n  else {\n    Say \"version $($job.version) did not start, putting the previous one back\"\n    CloseAll 0\n    [void](Put $back)\n    Set-Content -LiteralPath \"$dir\\bad.json\" -Encoding UTF8 -Value (@{ version = $job.version } | ConvertTo-Json)\n    Open\n  }\n}\nRemove-Item -LiteralPath $job.stage, $back -Recurse -Force -ErrorAction SilentlyContinue\nRemove-Item -Path \"$dir\\*.zip\" -Force -ErrorAction SilentlyContinue\n";
+const UPDATE_HELPER = "# Written and started by CrackedClient-TheIsle: waits until it is closed, swaps its files and starts it again.\nparam([switch]$Go)\n$ErrorActionPreference = \"Stop\"\nif (-not $Go) {\n  # Starts itself once more, on its own: what the client starts directly is closed together with it.\n  Start-Process -FilePath \"$PSHOME\\powershell.exe\" -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -ArgumentList \"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `\"$PSCommandPath`\" -Go\"\n  exit\n}\n$dir = $PSScriptRoot\n$job = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$dir\\job.json\" | ConvertFrom-Json\n$log = \"$dir\\update.log\"\n$back = \"$dir\\previous\"\nfunction Say($t) { Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format \"yyyy-MM-dd HH:mm:ss\") + \" \" + $t) }\n# Asked by name first: looking up the path of every program takes seconds.\nfunction Mine { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($job.exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $job.exe }) }\nfunction CloseAll($seconds) {\n  for ($i = 0; $i -lt $seconds * 5 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 200 }\n  Mine | Stop-Process -Force -ErrorAction SilentlyContinue\n  for ($i = 0; $i -lt 20 -and (Mine).Count; $i++) { Start-Sleep -Milliseconds 250 }\n}\nfunction Put($from) {\n  & \"$env:SystemRoot\\System32\\robocopy.exe\" $from $job.home /E /IS /IT /R:20 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null\n  return $LASTEXITCODE -lt 8\n}\nfunction Open { Start-Process -FilePath $job.exe -WorkingDirectory $job.home -ArgumentList $job.args }\n$ok = $false\ntry {\n  if (Test-Path -LiteralPath $back) { Remove-Item -LiteralPath $back -Recurse -Force }\n  foreach ($f in Get-ChildItem -LiteralPath $job.stage -Recurse -File) {\n    $rel = $f.FullName.Substring($job.stage.Length).TrimStart(\"\\\")\n    $old = Join-Path $job.home $rel\n    if (Test-Path -LiteralPath $old) {\n      $to = Join-Path $back $rel\n      New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null\n      Copy-Item -LiteralPath $old -Destination $to\n    }\n  }\n  # The client closes when it sees this file.\n  Set-Content -LiteralPath \"$dir\\began\" -Value \"1\"\n  CloseAll 6\n  Say \"client closed\"\n  $ok = Put $job.stage\n  Say \"version $($job.version): files copied = $ok\"\n} catch { Set-Content -LiteralPath \"$dir\\began\" -Value \"1\"; CloseAll 6; Say \"version $($job.version): $($_.Exception.Message)\" }\nif (-not $ok -and (Test-Path -LiteralPath $back)) { [void](Put $back) }\nOpen\nif ($ok) {\n  for ($i = 0; $i -lt 90 -and -not (Test-Path -LiteralPath \"$dir\\works\"); $i++) { Start-Sleep -Seconds 1 }\n  if (Test-Path -LiteralPath \"$dir\\works\") { Say \"version $($job.version) works\" }\n  else {\n    Say \"version $($job.version) did not start, putting the previous one back\"\n    CloseAll 0\n    [void](Put $back)\n    Set-Content -LiteralPath \"$dir\\bad.json\" -Encoding UTF8 -Value (@{ version = $job.version } | ConvertTo-Json)\n    Open\n  }\n}\nRemove-Item -LiteralPath $job.stage, $back -Recurse -Force -ErrorAction SilentlyContinue\nRemove-Item -Path \"$dir\\*.zip\" -Force -ErrorAction SilentlyContinue\n";
 const UPDATE_FIRST_MS = 12e3;
 const UPDATE_EVERY_MS = 5 * 6e4;
-/** Not in a server for this long before the client restarts by itself. */
-const UPDATE_IDLE_MS = 2e4;
+/** With the game running: no panel of ours open for this long before the client restarts by itself. */
+const UPDATE_IDLE_MS = 3e3;
 const UPDATE_TRIES = 3;
 const newerVersion = (a, b) => {
   const [x, y] = [a, b].map((v) => v.split(".").map(Number));
@@ -3296,14 +3296,14 @@ class SelfUpdate extends node_events.EventEmitter {
     console.log("[Update] version", news.version, "ready");
     this.supervise();
   }
-  /** Never while playing on a server. */
+  /** Also while playing: it takes a few seconds. Only an open map, chat or sign-in is not closed under the user's hands. */
   supervise() {
     if (!this.ready || this.installing) return;
-    const now = Date.now(), playing = gameWindow.state.found && (localPosition.inWorld || live.self.online);
-    if (playing) this.idleAt = 0;
+    const now = Date.now(), inUse = overlayMode !== "none" || denSite.signingIn || denHub.signingIn || yellowtonesLive.signingIn;
+    if (inUse) this.idleAt = 0;
     else this.idleAt ||= now;
-    if (this.state.status !== "ready" || this.state.waiting !== playing) this.set({ status: "ready", version: this.ready.version, waiting: playing });
-    if (!playing && now - this.idleAt >= (gameWindow.state.found ? UPDATE_IDLE_MS : 3e3)) void this.install();
+    if (this.state.status !== "ready" || this.state.waiting !== inUse) this.set({ status: "ready", version: this.ready.version, waiting: inUse });
+    if (!inUse && now - this.idleAt >= UPDATE_IDLE_MS) void this.install();
   }
   async install() {
     if (!this.ready || this.installing) return;
@@ -3313,9 +3313,16 @@ class SelfUpdate extends node_events.EventEmitter {
       const tried = this.note("tried.json");
       fs.writeFileSync(path.join(dir, "tried.json"), JSON.stringify({ version, times: tried.version === version ? tried.times + 1 : 1 }));
       for (const f of ["began", "works"]) fs.rmSync(path.join(dir, f), { force: true });
-      const args = process.argv.slice(1).filter((a) => !["--updated", "--in-tray", "--hidden"].includes(a));
+      const args = process.argv.slice(1).filter((a) => !/^--(updated|in-tray|hidden|quiet|at=.*)$/.test(a));
       args.push("--updated");
-      if (!mainWin?.isVisible()) args.push("--in-tray");
+      const at = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && !mainWin.isMinimized() ? mainWin.getBounds() : null;
+      // The game keeps the keyboard, and no window comes up in front of it.
+      const game = gameWindow.state.found && !mainWin?.isFocused(), screenOf = (b) => electron.screen.getDisplayMatching(b).id;
+      if (!at || game && overlayWin && !overlayWin.isDestroyed() && screenOf(at) === screenOf(overlayWin.getBounds())) args.push("--in-tray");
+      else {
+        args.push("--at=" + [at.x, at.y, at.width, at.height].join());
+        if (game) args.push("--quiet");
+      }
       fs.writeFileSync(path.join(dir, "job.json"), JSON.stringify({ pid: process.pid, exe: process.execPath, home: this.home(), stage, version, args: args.map((a) => `"${a}"`).join(" ") }));
       fs.writeFileSync(script, "\uFEFF" + UPDATE_HELPER);
       const p = node_child_process.spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { cwd: dir, stdio: "ignore", windowsHide: true });
@@ -3944,7 +3951,12 @@ function createWindows() {
     }
     // Reopened after an update: as it was before.
     if (process.argv.includes("--in-tray") || process.argv.includes("--hidden")) return;
-    if (!settings.get().general.startMinimized || process.argv.includes("--updated")) mainWin?.show();
+    if (!settings.get().general.startMinimized || process.argv.includes("--updated")) {
+      const at = process.argv.find((a) => a.startsWith("--at="))?.slice(5).split(",").map(Number);
+      if (at?.length === 4 && at.every(Number.isFinite)) mainWin?.setBounds({ x: at[0], y: at[1], width: at[2], height: at[3] });
+      if (process.argv.includes("--quiet")) mainWin?.showInactive();
+      else mainWin?.show();
+    }
   });
   mainWin.on("close", (e) => {
     if (!quitting && settings.get().general.closeToTray) {

@@ -17,7 +17,7 @@ It needs no administrator rights. To remove the client use "Installed apps" in t
 
 ## Updates
 
-The client starts with Windows, hidden next to the clock (can be switched off in Settings). It looks for a new release at the start and every 5 minutes, downloads it, closes, replaces its files and opens again. While you play on a server it waits until you leave. If a new version does not start, the previous one is put back. Settings and layouts are kept.
+The client starts with Windows, hidden next to the clock (can be switched off in Settings). It looks for a new release at the start and every 5 minutes, downloads it, closes, replaces its files and opens again. This takes a few seconds and also happens while you play; only an open panel (map, chat) is waited for. If a new version does not start, the previous one is put back. Settings and layouts are kept.
 
 Releases are signed; the client refuses files that are not.
 

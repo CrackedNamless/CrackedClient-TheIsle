@@ -4,8 +4,8 @@ const UPDATE_KEY = "@KEY@";
 const UPDATE_HELPER = "@HELPER@";
 const UPDATE_FIRST_MS = 12e3;
 const UPDATE_EVERY_MS = 5 * 6e4;
-/** Not in a server for this long before the client restarts by itself. */
-const UPDATE_IDLE_MS = 2e4;
+/** With the game running: no panel of ours open for this long before the client restarts by itself. */
+const UPDATE_IDLE_MS = 3e3;
 const UPDATE_TRIES = 3;
 const newerVersion = (a, b) => {
   const [x, y] = [a, b].map((v) => v.split(".").map(Number));
@@ -141,14 +141,14 @@ class SelfUpdate extends node_events.EventEmitter {
     console.log("[Update] version", news.version, "ready");
     this.supervise();
   }
-  /** Never while playing on a server. */
+  /** Also while playing: it takes a few seconds. Only an open map, chat or sign-in is not closed under the user's hands. */
   supervise() {
     if (!this.ready || this.installing) return;
-    const now = Date.now(), playing = gameWindow.state.found && (localPosition.inWorld || live.self.online);
-    if (playing) this.idleAt = 0;
+    const now = Date.now(), inUse = overlayMode !== "none" || denSite.signingIn || denHub.signingIn || yellowtonesLive.signingIn;
+    if (inUse) this.idleAt = 0;
     else this.idleAt ||= now;
-    if (this.state.status !== "ready" || this.state.waiting !== playing) this.set({ status: "ready", version: this.ready.version, waiting: playing });
-    if (!playing && now - this.idleAt >= (gameWindow.state.found ? UPDATE_IDLE_MS : 3e3)) void this.install();
+    if (this.state.status !== "ready" || this.state.waiting !== inUse) this.set({ status: "ready", version: this.ready.version, waiting: inUse });
+    if (!inUse && now - this.idleAt >= UPDATE_IDLE_MS) void this.install();
   }
   async install() {
     if (!this.ready || this.installing) return;
@@ -158,9 +158,16 @@ class SelfUpdate extends node_events.EventEmitter {
       const tried = this.note("tried.json");
       fs.writeFileSync(path.join(dir, "tried.json"), JSON.stringify({ version, times: tried.version === version ? tried.times + 1 : 1 }));
       for (const f of ["began", "works"]) fs.rmSync(path.join(dir, f), { force: true });
-      const args = process.argv.slice(1).filter((a) => !["--updated", "--in-tray", "--hidden"].includes(a));
+      const args = process.argv.slice(1).filter((a) => !/^--(updated|in-tray|hidden|quiet|at=.*)$/.test(a));
       args.push("--updated");
-      if (!mainWin?.isVisible()) args.push("--in-tray");
+      const at = mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && !mainWin.isMinimized() ? mainWin.getBounds() : null;
+      // The game keeps the keyboard, and no window comes up in front of it.
+      const game = gameWindow.state.found && !mainWin?.isFocused(), screenOf = (b) => electron.screen.getDisplayMatching(b).id;
+      if (!at || game && overlayWin && !overlayWin.isDestroyed() && screenOf(at) === screenOf(overlayWin.getBounds())) args.push("--in-tray");
+      else {
+        args.push("--at=" + [at.x, at.y, at.width, at.height].join());
+        if (game) args.push("--quiet");
+      }
       fs.writeFileSync(path.join(dir, "job.json"), JSON.stringify({ pid: process.pid, exe: process.execPath, home: this.home(), stage, version, args: args.map((a) => `"${a}"`).join(" ") }));
       fs.writeFileSync(script, "\uFEFF" + UPDATE_HELPER);
       const p = node_child_process.spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { cwd: dir, stdio: "ignore", windowsHide: true });
