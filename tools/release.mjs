@@ -13,12 +13,14 @@ run(process.execPath, ["tools/package.mjs", "src", `dl/electron-v${ELECTRON}-win
 fs.rmSync("tmp/prof", { recursive: true, force: true });
 if ((out("bash", ["tools/boot.sh"], { stdio: ["ignore", "pipe", "ignore"] }).match(/^errors: none/gm) || []).length !== 2) throw new Error("the start check failed, see tools/boot.sh");
 run(process.execPath, ["tools/dist.mjs", "stage", version, ELECTRON, "dist", KEY]);
+// Always the same name: releases/latest/download/CrackedClient-TheIsle-Setup.exe is the newest one, and it downloads the newest client.
+run(process.execPath, ["tools/installer.mjs", "dist/CrackedClient-TheIsle-Setup.exe"]);
 /* sources */
-for (const d of ["app", "tools", "art"]) fs.rmSync(path.join(REPO, d), { recursive: true, force: true });
+for (const d of ["app", "tools", "art", "installer"]) fs.rmSync(path.join(REPO, d), { recursive: true, force: true });
 fs.cpSync("src/out", path.join(REPO, "app/out"), { recursive: true }); fs.copyFileSync("src/package.json", path.join(REPO, "app/package.json"));
 const local = /Users.{1,2}Admin|Cracke.?Client/; // scripts tied to this PC stay here
 for (const f of fs.readdirSync("tools")) if (!(f.endsWith(".sh") && local.test(fs.readFileSync("tools/" + f, "utf8")))) fs.cpSync("tools/" + f, path.join(REPO, "tools", f));
-fs.cpSync("art", path.join(REPO, "art"), { recursive: true });
+for (const d of ["art", "installer"]) fs.cpSync(d, path.join(REPO, d), { recursive: true });
 if (dry) { console.log("dry run: nothing published"); process.exit(0); }
 const git = (...a) => run("git", ["-C", REPO, ...a]);
 git("add", "-A"); if (out("git", ["-C", REPO, "status", "--porcelain"])) git("commit", "-q", "-m", `Version ${version}${notes ? "\n\n" + notes : ""}\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>`);

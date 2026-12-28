@@ -10,9 +10,10 @@ It reads only what is on the screen and what the servers' own sites tell the sig
 
 ## Install
 
-1. Open the [latest release](../../releases/latest) and download `CrackedClient-TheIsle-…-win-x64.zip`.
-2. Extract it into a folder that you can write to, for example on the desktop (not in `C:\Program Files`).
-3. Start `CrackedClient-TheIsle.exe`. Windows may warn about an unknown publisher, because the program is not signed with a paid certificate.
+1. Download **[CrackedClient-TheIsle-Setup.exe](https://github.com/CrackedNamless/CrackedClient-TheIsle/releases/latest/download/CrackedClient-TheIsle-Setup.exe)** and start it. It always downloads and installs the newest version.
+2. Windows may warn about an unknown publisher, because the program is not signed with a paid certificate: "More info", then "Run anyway".
+
+It needs no administrator rights. To remove the client use "Installed apps" in the Windows settings. Without the installer: extract the `…-win-x64.zip` of the [latest release](../../releases/latest) into a folder that you can write to.
 
 ## Updates
 
@@ -24,6 +25,7 @@ Releases are signed; the client refuses files that are not.
 
 - `app/`: the program (run `npm install` in it for the libraries).
 - `tools/`: the scripts that build, test and publish it.
+- `installer/`: the installer and uninstaller (C#, built with the compiler of Windows).
 - `art/`: icon and background.
 
 ## Notice
