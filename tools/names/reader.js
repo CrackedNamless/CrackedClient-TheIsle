@@ -1,7 +1,10 @@
 /* Reads the picture of the screen and tells where the names of the group members are. Nothing is stored or sent anywhere.
    Slow look (SLOW a second) while no name is on the screen, every picture while there is one. */
-const SLOW = 3, FAST = 60, STAY_MS = 1500, LAG_MS = 45, api = window.screenNames;
-let job = null, stream = null, rate = 0, turn = 0, seenAt = 0, last = {}, fits = {}, fitsFor = 0, shown = false, templates = [], buf = null, told = new Set();
+const SLOW = 3, FAST = 60, STAY_MS = 1500, api = window.screenNames;
+let job = null, stream = null, rate = 0, turn = 0, seenAt = 0, last = {}, fits = {}, shown = false, buf = null, canvas = null, told = new Set();
+/** px: height of the letters once it is known for this height of the game. */
+let size = { H: 0, px: 0, at: 0, next: 0 }, sets = new Map(), clock = Infinity, looks = 0, lineCount = 0;
+const time = () => performance.timeOrigin + performance.now();
 const note = (key, text) => {
   if (told.has(key)) return;
   told.add(key);
@@ -9,7 +12,7 @@ const note = (key, text) => {
 };
 function clear() {
   last = {};
-  if (shown) api.found([]);
+  if (shown) api.found({ at: time(), list: [] });
   shown = false;
 }
 function close() {
@@ -25,12 +28,13 @@ async function open(fps) {
   // First the old one: two at once would share the lower rate.
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
+  clock = Infinity;
   let s;
   try {
     s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: job.source, maxFrameRate: fps, maxWidth: 7680, maxHeight: 4320 } } });
   } catch (e) {
     note("open", "the screen cannot be read: " + e.message);
-    if (mine === turn) rate = 0;
+    if (mine === turn) again();
     return;
   }
   if (mine !== turn) return s.getTracks().forEach((t) => t.stop());
@@ -51,51 +55,87 @@ async function open(fps) {
   }
   s.getTracks().forEach((t) => t.stop());
   if (mine === turn) {
-    stream = null;
-    rate = 0;
+    note("end", "the picture of the screen ended, asking again");
+    clear();
+    again();
   }
+}
+/** The screen can go away for a moment: resolution changed, screen switched off, another desktop. */
+function again() {
+  close();
+  const mine = turn;
+  setTimeout(() => mine === turn && job && void open(SLOW), 2e3);
 }
 /** Brightness of the part of the picture where the game is. */
 async function brightness(frame) {
   const v = frame.visibleRect, kx = v.width / job.screen.width, ky = v.height / job.screen.height, even = (n) => Math.max(0, Math.round(n / 2) * 2);
-  const x = even(job.game.x * kx), y = even(job.game.y * ky), rect = { x: v.x + x, y: v.y + y, width: Math.min(even(job.game.width * kx), v.width - x) & ~1, height: Math.min(even(job.game.height * ky), v.height - y) & ~1 };
-  const size = frame.allocationSize({ rect });
-  if (buf?.length !== size) buf = new Uint8Array(size);
-  const layout = await frame.copyTo(buf, { rect }), W = rect.width, H = rect.height;
-  if (/^(I4|NV)/.test(frame.format) && layout[0].stride === W) return { Y: buf.subarray(layout[0].offset, layout[0].offset + W * H), W, H };
-  if (!/^(RGB|BGR)/.test(frame.format)) throw new Error("picture format " + frame.format);
-  const Y = new Uint8Array(W * H);
-  for (let r = 0, i = 0; r < H; r++) for (let c = 0, p = layout[0].offset + r * layout[0].stride + 1; c < W; c++, p += 4) Y[i++] = buf[p];
+  const x = even(job.game.x * kx), y = even(job.game.y * ky), rect = { x: v.x + x, y: v.y + y, width: Math.min(even(job.game.width * kx), v.width - x) & ~1, height: Math.min(even(job.game.height * ky), v.height - y) & ~1 }, W = rect.width, H = rect.height;
+  note("format", `picture ${frame.format} ${v.width}x${v.height}, screen ${job.screen.width}x${job.screen.height}, game ${W}x${H} at ${x},${y}`);
+  if (/^(I4\d\dA?|NV12|NV12A)$/.test(frame.format)) {
+    const bytes = frame.allocationSize({ rect });
+    if (buf?.length !== bytes) buf = new Uint8Array(bytes);
+    const [l] = await frame.copyTo(buf, { rect });
+    if (l.stride === W) return { Y: buf.subarray(l.offset, l.offset + W * H), W, H };
+    const Y = new Uint8Array(W * H);
+    for (let r = 0; r < H; r++) Y.set(buf.subarray(l.offset + r * l.stride, l.offset + r * l.stride + W), r * W);
+    return { Y, W, H };
+  }
+  // Any other kind of picture (HDR, only on the graphics card): drawn first.
+  canvas ||= new OffscreenCanvas(W, H).getContext("2d", { willReadFrequently: true });
+  if (canvas.canvas.width !== W || canvas.canvas.height !== H) Object.assign(canvas.canvas, { width: W, height: H });
+  canvas.drawImage(frame, x, y, W, H, 0, 0, W, H);
+  const d = canvas.getImageData(0, 0, W, H).data, Y = new Uint8Array(W * H);
+  for (let i = 0, p = 1; i < Y.length; i++, p += 4) Y[i] = d[p];
   return { Y, W, H };
 }
+function templatesOf(px) {
+  if (sets.job !== job) {
+    sets.clear();
+    sets.job = job;
+  }
+  if (!sets.has(px)) sets.set(px, job.names.map((n) => nameFinder.template(n, px)).filter(Boolean));
+  return sets.get(px);
+}
 async function look(frame) {
-  const at = frame.timestamp / 1e3, { Y, W, H } = await brightness(frame);
+  // When the picture was taken: the quickest arrival so far tells how the two clocks differ.
+  const stamp = frame.timestamp / 1e3, here = time();
+  clock = Math.min(clock + 0.02, here - stamp);
+  const at = stamp + clock, { Y, W, H } = await brightness(frame);
   if (!job) return;
-  if (fitsFor !== H) {
-    fitsFor = H;
+  if (size.H !== H) {
+    size = { H, px: 0, at: 0, next: 0 };
     fits = {};
     last = {};
-    templates = [];
   }
-  if (templates.job !== job) {
-    templates = job.names.map((n) => nameFinder.template(n, H)).filter(Boolean);
-    templates.job = job;
-  }
-  const now = nameFinder.find(Y, W, H, templates, last, fits, Date.now() + 8), names = Object.keys(now), out = [];
-  for (const n of names) {
-    const f = now[n], l = last[n], dt = l ? at - l.at : 0, b = nameFinder.box(f, H);
-    f.at = at;
-    f.vx = f.vy = f.sx = f.sy = 0;
-    if (dt > 0 && dt < 120) {
-      f.vx = f.x - l.x;
-      f.vy = f.y - l.y;
-      // The picture is a little old when the bars move: aim at where the name is by then.
-      f.sx = (f.vx / dt + (l.sx ?? 0)) / 2;
-      f.sy = (f.vy / dt + (l.sy ?? 0)) / 2;
+  const all = nameFinder.sizes(H), known = size.px && Date.now() - size.at < 2e4, tries = known ? [size.px] : [...new Set([size.px || all[0], all[1], all[2 + size.next++ % (all.length - 2)]])];
+  let now = {};
+  for (const px of tries) {
+    now = nameFinder.find(Y, W, H, templatesOf(px), last, px === size.px ? fits : {}, Date.now() + (rate === FAST ? 8 : 40));
+    const best = Object.values(now).sort((a, b) => b.v - a.v)[0];
+    if (!best) continue;
+    // A new size needs a clear match: a wrong one must not stay.
+    if (px !== size.px && best.v < 0.9) {
+      now = {};
+      continue;
     }
-    const still = Math.hypot(f.sx, f.sy) < 0.04, lim = H / 12, go = (s) => still ? 0 : Math.max(-lim, Math.min(lim, s * LAG_MS));
-    out.push({ name: n, x: (b.x + go(f.sx)) / W, y: (b.y + go(f.sy)) / H, w: b.w / W, h: b.h / H });
-    note("found", `first name found: ${W}x${H}, likeness ${f.v.toFixed(2)}`);
+    if (px !== size.px) {
+      size.px = px;
+      fits = {};
+    }
+    size.at = Date.now();
+    note("found", `first name found: game ${W}x${H}, letters ${px} px, likeness ${best.v.toFixed(2)}`);
+    break;
+  }
+  const names = Object.keys(now);
+  if (!told.has("found")) {
+    lineCount = Math.max(lineCount, nameFinder.lines(Y, W, H, tries[0]).length);
+    if (++looks === 180) note("none", `no name found in ${looks} pictures (${job.names.length} looked for, up to ${lineCount} pieces of text, game ${W}x${H})`);
+  }
+  for (const n of names) {
+    const f = now[n], l = last[n];
+    f.at = at;
+    f.vx = l && at - l.at < 120 ? f.x - l.x : 0;
+    f.vy = l && at - l.at < 120 ? f.y - l.y : 0;
   }
   last = now;
   if (names.length) seenAt = Date.now();
@@ -103,7 +143,10 @@ async function look(frame) {
     if (names.length) void open(FAST);
     return;
   }
-  if (names.length || shown) api.found(out);
+  if (names.length || shown) api.found({ at, mark: Y[(H >> 1) * W + 1], list: names.map((n) => {
+    const b = nameFinder.box(now[n]);
+    return { name: n, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H };
+  }) });
   shown = names.length > 0;
   if (Date.now() - seenAt > STAY_MS) void open(SLOW);
 }

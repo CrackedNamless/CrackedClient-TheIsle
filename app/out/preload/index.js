@@ -59,6 +59,7 @@ const api = {
   },
   overlay: {
     onNames: (cb) => on("names:places", cb),
+    onNamesMouse: (cb) => on("names:mouse", cb),
     runtime: () => electron.ipcRenderer.invoke("overlay:runtime"),
     setEditMode: (on2) => electron.ipcRenderer.invoke("overlay:setEditMode", on2),
     setMode: (mode) => electron.ipcRenderer.invoke("overlay:setMode", mode),

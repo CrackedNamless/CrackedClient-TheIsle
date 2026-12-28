@@ -6,15 +6,89 @@ const T = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, fs.readFileSy
 const rep = (k, a, b, n = 1) => { const c = T[k].split(a).length - 1; if (c !== n) throw new Error(`${k}: expected ${n}, found ${c}: ${a.slice(0, 110)}`); T[k] = T[k].split(a).join(b); };
 
 const D = path.join(S, "out/renderer/names"); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
-for (const f of ["find.js", "reader.js", "reader.html", "overlay.js", "fonts.css"]) fs.copyFileSync(path.join(HERE, f), path.join(D, f));
+for (const f of ["find.js", "reader.js", "reader.html", "motion.js", "overlay.js", "fonts.css"]) fs.copyFileSync(path.join(HERE, f), path.join(D, f));
 fs.cpSync(path.join(HERE, "fonts"), path.join(D, "fonts"), { recursive: true });
 fs.copyFileSync(path.join(HERE, "preload.js"), path.join(S, "out/preload/names.js"));
 
 for (const k of ["main", "sh"]) rep(k, "    showGroupStats: true,\n", "    showGroupStats: true,\n    showNameBars: true,\n");
-rep("pre", "  overlay: {\n", "  overlay: {\n    onNames: (cb) => on(\"names:places\", cb),\n");
-rep("html", '    <div id="app"></div>\n', '    <div id="app"></div>\n    <script src="./names/overlay.js"></script>\n');
+rep("pre", "  overlay: {\n", "  overlay: {\n    onNames: (cb) => on(\"names:places\", cb),\n    onNamesMouse: (cb) => on(\"names:mouse\", cb),\n");
+rep("html", '    <div id="app"></div>\n', '    <div id="app"></div>\n    <script src="./names/motion.js"></script>\n    <script src="./names/overlay.js"></script>\n');
+rep("main", "      IsWindow: user32", `      GetClientRect: user32.func("bool __stdcall GetClientRect(void* hwnd, _Out_ RECT* rect)"),
+      ClientToScreen: user32.func("bool __stdcall ClientToScreen(void* hwnd, _Inout_ POINT* p)"),
+      RegisterRawInputDevices: user32.func("bool __stdcall RegisterRawInputDevices(RAWINPUTDEVICE* list, uint32 count, uint32 size)"),
+      GetRawInputData: user32.func("uint32 __stdcall GetRawInputData(uintptr_t input, uint32 what, _Out_ uint8* data, _Inout_ uint32* size, uint32 header)"),
+      IsWindow: user32`);
+rep("main", "    fns = {\n      FindWindowExW", "    koffi.struct(\"POINT\", { x: \"long\", y: \"long\" });\n    koffi.struct(\"RAWINPUTDEVICE\", { page: \"uint16\", usage: \"uint16\", flags: \"uint32\", target: \"uintptr_t\" });\n    fns = {\n      FindWindowExW");
+rep("main", "  /** Give focus back to the game window (after closing", `  /** The picture of the game without title bar and border, in pixels of the screens. */
+  clientRect() {
+    if (!this.hwnd || !fns) return null;
+    const r = { left: 0, top: 0, right: 0, bottom: 0 }, p = { x: 0, y: 0 };
+    if (!fns.GetClientRect(this.hwnd, r) || !fns.ClientToScreen(this.hwnd, p) || r.right < 320 || r.bottom < 240) return null;
+    return { x: p.x, y: p.y, width: r.right, height: r.bottom };
+  }
+  /** Give focus back to the game window (after closing`);
 rep("main", "let uIOhook = null;\n", `/** How far a group member can be for his name to be worth looking for, in units of the game (100 = 1 m). */
 const NAME_RANGE = 4e4;
+/** Steps of the mouse as Windows reports them to every program that asks, only while bars are shown: they tell how the view is turning. Read only, kept nowhere. */
+const mouseSteps = {
+  on: false,
+  x: 0,
+  y: 0,
+  queue: [],
+  timer: null,
+  hooked: null,
+  failed: false,
+  start() {
+    if (this.on || this.failed || !overlayWin || overlayWin.isDestroyed() || overlayHwnd === null || !ensureNative$1()) return;
+    try {
+      if (this.hooked !== overlayWin) {
+        const buf = Buffer.alloc(64);
+        overlayWin.hookWindowMessage(255, (_w, l) => {
+          if (!this.on) return;
+          const size = [64];
+          if (fns.GetRawInputData(l.readBigUInt64LE(0), 268435459, buf, size, 24) < 44 || size[0] > 64 || buf.readUInt32LE(0) !== 0 || buf.readUInt16LE(24) & 1) return;
+          this.add(buf.readInt32LE(36), buf.readInt32LE(40));
+        });
+        this.hooked = overlayWin;
+      }
+      this.on = this.register(256, overlayHwnd);
+      if (!this.on) {
+        this.failed = true;
+        console.log("[Names] the mouse cannot be read");
+      }
+    } catch (e) {
+      this.failed = true;
+      console.log("[Names] mouse:", e.message);
+    }
+  },
+  register(flags, target) {
+    return fns.RegisterRawInputDevices([{ page: 1, usage: 2, flags, target }], 1, 16);
+  },
+  stop() {
+    if (!this.on) return;
+    this.on = false;
+    try {
+      this.register(1, 0);
+    } catch {
+    }
+  },
+  add(dx, dy) {
+    if (!dx && !dy) return;
+    if (!this.x && !this.y) console.log("[Names] following the view");
+    this.x += dx;
+    this.y += dy;
+    const now = performance.timeOrigin + performance.now(), last = this.queue[this.queue.length - 1];
+    // A mouse can report 8000 times a second.
+    if (last && now - last[0] < 1.5) this.queue[this.queue.length - 1] = [last[0], this.x, this.y];
+    else this.queue.push([now, this.x, this.y]);
+    this.timer ||= setTimeout(() => {
+      this.timer = null;
+      const l = this.queue;
+      this.queue = [];
+      if (overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.send("names:mouse", l);
+    }, 3);
+  }
+};
 /** Bars over the dinosaurs of the group: the hidden window finds the names in the picture of the screen, only while a member with stats is close. */
 class NameBars {
   timer = null;
@@ -24,6 +98,8 @@ class NameBars {
   idleAt = 0;
   boostUntil = 0;
   asking = false;
+  foundAt = 0;
+  view = null;
   source = null;
   stats = {};
   start() {
@@ -35,6 +111,7 @@ class NameBars {
     this.close();
   }
   close() {
+    mouseSteps.stop();
     this.job = "";
     this.ready = false;
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
@@ -60,9 +137,10 @@ class NameBars {
   }
   async tick() {
     const list = this.members();
-    this.stats = Object.fromEntries(list.map((m) => [m.name, m.stats]));
+    this.stats = Object.fromEntries(list.map((m) => [String(m.name).slice(0, 60), m.stats]));
     if (!list.length) {
       this.idleAt ||= Date.now();
+      mouseSteps.stop();
       if (this.job) {
         this.job = "";
         if (this.win && !this.win.isDestroyed() && this.ready) this.win.webContents.send("names:job", null);
@@ -71,6 +149,7 @@ class NameBars {
       return;
     }
     this.idleAt = 0;
+    if (Date.now() - this.foundAt > 5e3) mouseSteps.stop();
     if (!this.win || this.win.isDestroyed()) return this.open();
     if (!this.ready || this.asking) return;
     const g = gameWindow.state.bounds, d = electron.screen.getDisplayMatching(g), k = d.scaleFactor;
@@ -78,7 +157,9 @@ class NameBars {
       this.asking = true;
       try {
         const all = await electron.desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-        const s = all.find((x) => x.display_id === String(d.id)) || (all.length === 1 ? all[0] : null);
+        const screens = electron.screen.getAllDisplays();
+        // Some PCs do not say which screen is which: then the order counts.
+        const s = all.find((x) => x.display_id === String(d.id)) || (all.length === 1 ? all[0] : all.length === screens.length ? all[screens.findIndex((x) => x.id === d.id)] : null);
         this.source = { display: d.id, id: s?.id || "" };
         if (!s) console.log("[Names] the game's screen is not among", all.length);
       } catch (e) {
@@ -88,7 +169,10 @@ class NameBars {
       this.asking = false;
     }
     if (!this.source.id) return;
-    const px = (v) => Math.round(v * k), job = JSON.stringify({ source: this.source.id, names: list.map((m) => String(m.name).slice(0, 40)), screen: { width: px(d.bounds.width), height: px(d.bounds.height) }, game: { x: px(g.x - d.bounds.x), y: px(g.y - d.bounds.y), width: px(g.width), height: px(g.height) } });
+    const px = (v) => Math.round(v * k), o = electron.screen.dipToScreenRect(null, d.bounds), w = electron.screen.dipToScreenRect(null, g), c = gameWindow.clientRect() || w;
+    // Where the picture of the game is in the overlay, in its own units.
+    this.view = { x: (c.x - w.x) / k, y: (c.y - w.y) / k, w: c.width / k, h: c.height / k };
+    const job = JSON.stringify({ source: this.source.id, names: list.map((m) => String(m.name).slice(0, 60)), screen: { width: px(d.size.width), height: px(d.size.height) }, game: { x: c.x - o.x, y: c.y - o.y, width: c.width, height: c.height } });
     if (job === this.job) return;
     this.job = job;
     this.send();
@@ -108,9 +192,14 @@ class NameBars {
   from(e) {
     return !!this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
   }
-  found(list) {
-    if (!overlayWin || overlayWin.isDestroyed() || !Array.isArray(list)) return;
-    overlayWin.webContents.send("names:places", this.job ? list.filter((p) => p && this.stats[p.name]).map((p) => ({ ...p, stats: this.stats[p.name] })) : []);
+  found(m) {
+    if (!overlayWin || overlayWin.isDestroyed() || !Array.isArray(m?.list) || typeof m.at !== "number") return;
+    const v = this.view, list = this.job && v ? m.list.filter((p) => p && this.stats[p.name]).map((p) => ({ name: p.name, x: v.x + p.x * v.w, y: v.y + p.y * v.h, w: p.w * v.w, h: p.h * v.h, stats: this.stats[p.name] })) : [];
+    if (list.length) {
+      this.foundAt = Date.now();
+      mouseSteps.start();
+    }
+    overlayWin.webContents.send("names:places", { at: m.at, list, mark: typeof m.mark === "number" ? m.mark : null, edge: v && [v.x, v.y + v.h / 2] });
   }
 }
 const nameBars = new NameBars();

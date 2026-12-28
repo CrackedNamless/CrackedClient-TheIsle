@@ -1,12 +1,13 @@
 /* Finds the name labels that the game draws over group members, in the brightness of a picture of the screen.
-   The game writes them in Montserrat Medium, height of the screen / 80, on a dark box that is always the same height. */
+   The game writes them in Montserrat Medium, a whole number of pixels high (18 on a 1440p screen), on a dark box 40/18 as high.
+   px below is that number. */
 const nameFinder = (() => {
   const INK = 165, FONT = "Montserrat, sans-serif";
   const glyphs = {};
-  function glyph(ch, H) {
-    const key = H + ch;
+  function glyph(ch, px) {
+    const key = px + ch;
     if (glyphs[key]) return glyphs[key];
-    const px = H / 80, left = Math.ceil(px / 3), top = Math.ceil(px * 1.05), w = Math.ceil(px * 1.7) + left, h = top + Math.ceil(px * 0.32);
+    const left = Math.ceil(px / 3), top = Math.ceil(px * 1.05), w = Math.ceil(px * 1.7) + left, h = top + Math.ceil(px * 0.32);
     const g = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
     g.fillStyle = "#000";
     g.fillRect(0, 0, w, h);
@@ -24,27 +25,37 @@ const nameFinder = (() => {
     }
     return glyphs[key] = { t, w, h, left, top, adv: Math.max(1, Math.round(g.measureText(ch).width)), ink: x1 < 0 ? null : { x0: x0 - left, x1: x1 - left, y0: y0 - top, y1: y1 - top } };
   }
-  /** What a name looks like on a screen of this height. `at`: where each letter starts, when known from the picture. */
-  function template(name, H, at = null) {
-    const pad = 2, chars = [...name].slice(0, 40), pos = [];
+  /** Letters that the font does not have are drawn by the game with another one: only the longest part without them is looked for. */
+  const KNOWN = /(?:\p{Script=Latin}|\p{Script=Cyrillic}|[ -~\u00a1-\u00bf\u2013\u2014\u2018-\u201e\u2026\u20ac])+/gu;
+  function readable(name) {
+    const parts = [...String(name).trim().matchAll(KNOWN)].map((m) => ({ text: m[0].trim(), from: m.index + m[0].length - m[0].trimStart().length })).sort((a, b) => b.text.length - a.text.length), p = parts[0];
+    if (!p || p.text.length < 2) return null;
+    const all = String(name).trim();
+    return { text: p.text, before: [...all.slice(0, p.from)].length, after: [...all.slice(p.from + p.text.length)].length };
+  }
+  /** What a name looks like. `at`: where each letter starts, when known from the picture. */
+  function template(name, px, at = null) {
+    const pad = 2, part = readable(name);
+    if (!part) return null;
+    const chars = [...part.text].slice(0, 40), pos = [];
     let x = 0;
     for (const [i, ch] of chars.entries()) {
       pos.push(at ? at[i] : x);
-      x = pos[i] + glyph(ch, H).adv;
+      x = pos[i] + glyph(ch, px).adv;
     }
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     chars.forEach((ch, i) => {
-      const k = glyph(ch, H).ink;
+      const k = glyph(ch, px).ink;
       if (!k) return;
       x0 = Math.min(x0, pos[i] + k.x0);
       x1 = Math.max(x1, pos[i] + k.x1);
       y0 = Math.min(y0, k.y0);
       y1 = Math.max(y1, k.y1);
     });
-    if (x1 - x0 < 4 || x1 - x0 > H) return null;
+    if (x1 - x0 < 4 || x1 - x0 > px * 60) return null;
     const w = x1 - x0 + 1 + pad * 2, h = y1 - y0 + 1 + pad * 2, t = new Float32Array(w * h), left = pad - x0, base = pad - y0;
     chars.forEach((ch, i) => {
-      const g = glyph(ch, H);
+      const g = glyph(ch, px);
       for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
         const v = g.t[r * g.w + c], X = pos[i] - g.left + c + left, Z = r - g.top + base;
         if (v && X >= 0 && X < w && Z >= 0 && Z < h) t[Z * w + X] = Math.min(255, t[Z * w + X] + v);
@@ -56,17 +67,17 @@ const nameFinder = (() => {
     // Some points of the letters and next to them, to try many places quickly.
     const pts = [], step = Math.max(1, Math.round(t.length / 260));
     for (let i = 0; i < t.length; i += step) pts.push(i);
-    return { name, chars, w, h, t, norm: Math.sqrt(sq), ink: { x0: pad, x1: w - pad - 1, y0: pad, y1: h - pad - 1 }, base, left, advance: x, pts, fitted: !!at };
+    return { name, px, chars, before: part.before, after: part.after, w, h, t, norm: Math.sqrt(sq), ink: { x0: pad, x1: w - pad - 1, y0: pad, y1: h - pad - 1 }, base, left, advance: x, pts, fitted: !!at };
   }
   /** The game rounds the width of every letter: follows the name letter by letter from x, baseline y. */
   function follow(Y, W, H, t, x, y, only = 0) {
-    const at = [];
+    const at = [], px = t.px;
     let cost = 0;
     let X = x, bg = 0, n = 0;
     for (let c = 0; c < t.w; c += 3, n++) bg += Y[Math.max(0, y - t.base - 1) * W + Math.min(W - 1, x + c)] || 0;
     bg = Math.min(140, bg / n);
     for (const [i, ch] of (only ? t.chars.slice(0, only) : t.chars).entries()) {
-      const g = glyph(ch, H);
+      const g = glyph(ch, px);
       let best = [Infinity, X];
       if (g.ink) for (const d of i ? [0, 1, -1] : [0]) {
         const x0 = X + d;
@@ -122,8 +133,8 @@ const nameFinder = (() => {
     return best;
   }
   /** Pieces of the picture that could be a line of white text on a dark box. */
-  function lines(Y, W, H) {
-    const k = H / 1440, step = Math.max(2, Math.round(3 * k)), gap = Math.max(6, Math.round(11 * k)), minW = 12 * k, maxW = 520 * k, maxH = 26 * k, open = [], done = [];
+  function lines(Y, W, H, px) {
+    const k = px / 18, step = Math.max(2, Math.round(3 * k)), gap = Math.ceil(12 * k) + 1, minW = 12 * k, maxW = 520 * k, maxH = 26 * k, open = [], done = [];
     for (let y = 0; y < H; y += step) {
       const row = y * W, runs = [];
       let a = -1, b = 0, n = 0;
@@ -172,14 +183,15 @@ const nameFinder = (() => {
   /** templates: one per name; last: name -> what this returned for the picture before; fits: kept by the caller, the names as the game writes them; until: no search for new names after that time.
       Returns name -> { x, y, v, t }: corner and likeness of the template t. */
   function find(Y, W, H, templates, last = {}, fits = {}, until = Infinity) {
-    const out = {}, k = H / 1440, places = lines(Y, W, H).filter((p) => p.x0 > 20 && p.y0 > 20 && p.x1 < W - 20 && p.y1 < H - 20);
+    if (!templates.length) return {};
+    const out = {}, px = templates[0].px, k = px / 18, places = lines(Y, W, H, px).filter((p) => p.x0 > 20 && p.y0 > 20 && p.x1 < W - 20 && p.y1 < H - 20);
     for (const plain of templates) {
       const t = fits[plain.name] || plain, iw = t.ink.x1 - t.ink.x0;
       let best = { v: -1 };
       if (t.fitted) {
         for (const p of places) {
           if (Math.abs(p.x1 - p.x0 - iw) > 3) continue;
-          const q = around(Y, W, H, t, p.x0 - t.ink.x0, p.y0 - t.ink.y0, 2);
+          const q = around(Y, W, H, t, p.x0 - t.ink.x0, p.y0 - t.ink.y0 - 1, 3);
           if (q.v > best.v) best = q;
         }
         // Close to where it was: also works with another label or something bright partly in the way.
@@ -204,19 +216,19 @@ const nameFinder = (() => {
       const slack = 3 + Math.ceil(t.chars.length * 0.5), pw = plain.ink.x1 - plain.ink.x0, starts = [];
       const tryAt = (x0, y0) => {
         const x = x0 + plain.left - plain.ink.x0, y = y0 + plain.base - plain.ink.y0;
-        if (x > 8 && x + pw + 30 * k < W) starts.push([follow(Y, W, H, plain, x, y, 2), x, y]);
+        if (x > 8 && x + pw + 30 * k < W) starts.push([follow(Y, W, H, plain, x, y, 3), x, y]);
       };
       for (const p of places) {
         const more = p.x1 - p.x0 - pw, from = starts.length;
         if (more < -slack || more > 90 * k) continue;
-        for (let j = -2; j <= 2; j++) {
-          for (let i = -2; i <= 2; i++) tryAt(p.x0 + i, p.y0 + j);
+        for (let j = -Math.max(2, Math.round(3 * k)) - 1; j <= 2; j++) {
+          for (let i = -3; i <= 2; i++) tryAt(p.x0 + i, p.y0 + j);
           // Something bright on the left of the name.
           if (more > slack) for (let i = -slack; i <= slack; i++) tryAt(p.x1 - pw + i, p.y0 + j);
         }
-        // The two places where its first letters fit best.
-        for (const [, x, y] of starts.splice(from).sort((p, q) => p[0] - q[0]).slice(0, 2)) {
-          const n = template(t.name, H, follow(Y, W, H, plain, x, y)), v = n ? score(Y, W, H, n, x - n.left, y - n.base) : -1;
+        // The places where its first letters fit best.
+        for (const [, x, y] of starts.splice(from).sort((p, q) => p[0] - q[0]).slice(0, 4)) {
+          const n = template(t.name, px, follow(Y, W, H, plain, x, y)), v = n ? score(Y, W, H, n, x - n.left, y - n.base) : -1;
           if (v > best.v) best = { v, x: x - n.left, y: y - n.base, t: n };
         }
       }
@@ -233,9 +245,14 @@ const nameFinder = (() => {
     return out;
   }
   /** The dark box of a name found at x, y. */
-  function box(f, H) {
-    const k = H / 1440, t = f.t, w = t.advance + 28.5 * k;
-    return { x: f.x + t.left - 14 * k, y: f.y + t.base - 26 * k, w, h: 40 * k };
+  function box(f) {
+    const t = f.t, k = t.px / 18, other = t.px * 0.9;
+    return { x: f.x + t.left - 14 * k - t.before * other, y: f.y + t.base - 26 * k, w: t.advance + 28.5 * k + (t.before + t.after) * other, h: 40 * k };
   }
-  return { template, find, box, lines, score, around };
+  /** Heights to try on a screen with H lines, the likely ones first. */
+  function sizes(H) {
+    const s = H / 81;
+    return [...new Set([s, H / 80, s - 1, s + 1, s * 0.75, s * 0.8, s * 0.85, s * 0.9, s * 1.1, s * 1.2, s * 1.25, s * 1.333, s * 1.5, 13, 18].map(Math.round))].filter((v) => v >= 9 && v <= 60);
+  }
+  return { template, find, box, sizes, lines, score, around };
 })();
