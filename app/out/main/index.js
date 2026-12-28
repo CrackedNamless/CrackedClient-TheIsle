@@ -17,7 +17,8 @@ const DEFAULT_SETTINGS = {
     startupAsked: false,
     startMinimized: false,
     closeToTray: true,
-    rainAuto: false
+    rainAuto: false,
+    shareGroupStats: true
   },
   voice: {
     autoConnect: true,
@@ -51,6 +52,7 @@ const DEFAULT_SETTINGS = {
     minimapRotate: false,
     otherServers: true,
     showPrime: true,
+    showGroupStats: true,
     showWallet: true,
     showRain: true,
     yellowtonesLive: false,
@@ -73,6 +75,7 @@ const DEFAULT_SETTINGS = {
       notifications: { corner: "top-right", x: 24, y: 320 },
       tracker: { corner: "top-left", x: 24, y: 64 },
       prime: { corner: "top-left", x: 24, y: 340 },
+      group: { corner: "bottom-left", x: 24, y: 290 },
       chat: { corner: "bottom-left", x: 24, y: 90 }
     }
   },
@@ -138,6 +141,7 @@ const WIDGET_SPECS = {
   chat: { base: { w: 340, h: 180 }, min: { w: 200, h: 90 }, max: { w: 900, h: 700 }, fit: "width" },
   tracker: { base: { w: 300, h: 260 }, min: { w: 180, h: 80 }, max: { w: 700, h: 900 }, fit: "width", hAuto: true },
   prime: { base: { w: 260, h: 420 }, min: { w: 170, h: 80 }, max: { w: 600, h: 1000 }, fit: "width", hAuto: true },
+  group: { base: { w: 200, h: 420 }, min: { w: 120, h: 60 }, max: { w: 520, h: 1000 }, fit: "width", hAuto: true },
   // Popup stack: width scales the popups, height caps how far the stack may grow.
   notifications: { base: { w: 340, h: 260 }, min: { w: 200, h: 70 }, max: { w: 640, h: 800 }, fit: "width", hAuto: true }
 };
@@ -631,18 +635,6 @@ class LiveFeed extends node_events.EventEmitter {
   }
 }
 const live = new LiveFeed();
-const fieldsLogged = /* @__PURE__ */ new Set();
-function logFieldNames(kind, o) {
-  if (!o || typeof o !== "object" || fieldsLogged.has(kind)) return;
-  fieldsLogged.add(kind);
-  console.log(`[Group] ${kind} fields: ${Object.keys(o).map((k) => k + ":" + (o[k] === null ? "null" : typeof o[k])).join(", ")}`);
-}
-live.on("self", (s) => s?.online && logFieldNames("self", s));
-live.on("allies", (a) => {
-  logFieldNames("allies", a?.clan || a?.groupId ? a : null);
-  logFieldNames("member", a?.group?.[0]);
-  logFieldNames("user", a?.group?.[0] && auth.getUser());
-});
 const POLL_MS = 200;
 const RESCAN_MS = 2e3;
 const PROCESS_MATCH = /theisleclient/i;
@@ -1427,7 +1419,7 @@ class YellowtonesLive {
     this.map = "ready";
     if (!this.styled) {
       this.styled = true;
-      this.view.webContents.insertCSS(YT_MAP_CSS).catch(() => {
+      this.view.webContents.insertCSS(YT_MAP_CSS + GROUP_CSS).catch(() => {
       });
       this.view.webContents.executeJavaScript(YT_GROUP_GLOW).catch(() => {
       });
@@ -1435,10 +1427,17 @@ class YellowtonesLive {
     this.layoutMap();
     this.view.webContents.focus();
     console.log("[Yellowtones] map shown");
+    this.sendGroup();
     syncOverlay();
+  }
+  /** List of the group at the side of the site's map. */
+  sendGroup(off) {
+    if (this.map !== "ready" || !this.view || this.view.webContents.isDestroyed()) return;
+    this.view.webContents.send("site:live", off ? null : { rows: groupRows() });
   }
   detachMap() {
     if (this.map !== "ready" || !this.view) return;
+    this.sendGroup(true);
     this.map = "loading";
     if (overlayWin && !overlayWin.isDestroyed()) overlayWin.contentView.removeChildView(this.view);
     if (this.win && !this.win.isDestroyed()) {
@@ -1629,6 +1628,7 @@ class YellowtonesLive {
     }
     if (kind === "me") {
       if (status === 200 && body.ok) this.proven = !!body.proven;
+      if (status === 200 && body.ok && typeof body.name === "string") this.myName = body.name.slice(0, 40);
       else if (status === 401) this.proven = false;
       else return;
       this.signInStep();
@@ -2094,11 +2094,52 @@ const HUB_ORIGIN = "https://den.dinoden.gg";
 /** Closed for longer than this: the page is unloaded. */
 const HUB_KEEP_MS = 6e4;
 /** Only the map, over the whole panel. Without the map (signed out, hidden) the page stays as it is. */
-const HUB_MAP_CSS = `
+const GROUP_CSS = `
+.cc-group { position: fixed; left: 28px; top: 74px; z-index: 60; box-sizing: border-box; width: 236px; max-height: calc(100vh - 100px); overflow: hidden; pointer-events: none; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 6px; background: rgba(11,9,18,.88); border: 1px solid rgba(139,92,246,.45); font: 700 13px/1.1 Rajdhani, Archivo, Inter, "Segoe UI", sans-serif; color: #fff; letter-spacing: normal; text-transform: none; text-align: left; }
+.cc-group.right { left: auto; right: 14px; top: 320px; max-height: calc(100vh - 560px); }
+.cc-group-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: .08em; color: #c4b5fd; }
+.cc-count { color: #fff; }
+.cc-row { display: block; padding: 7px 8px; border-radius: 4px; background: rgba(255,255,255,.05); }
+.cc-row.dead { opacity: .5; }
+.cc-row-name { display: flex; align-items: baseline; gap: 6px; }
+.cc-row-name > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cc-you { flex: none; font-size: 11px; color: #a78bfa; }
+.cc-none { display: block; margin-top: 4px; font-size: 11px; font-weight: 500; color: rgba(255,255,255,.55); }
+.cc-row .cc-stats { margin-top: 6px; padding: 0; border: 0; background: none; font-size: 13px; }
+.cc-row .cc-stats svg { width: 13px; height: 13px; }
+.cc-row .cc-track { height: 7px; }
+.cc-val { width: 22px; text-align: right; }
+.cc-stats { box-sizing: border-box; min-width: 96px; padding: 5px 6px; border-radius: 4px; background: rgba(11,9,18,.92); border: 1px solid rgba(196,181,253,.25); display: flex; flex-direction: column; gap: 4px; }
+.cc-stats svg { width: 10px; height: 10px; flex: none; display: block; }
+.cc-bar { display: flex; align-items: center; gap: 4px; }
+.cc-track { flex: 1; height: 5px; border-radius: 1px; overflow: hidden; background: rgba(255,255,255,.16); }
+.cc-track > span { display: block; height: 100%; }
+.cc-nums { display: flex; justify-content: space-between; gap: 6px; }
+.cc-num { display: flex; align-items: center; gap: 2px; }
+.cc-num.low { color: #ff7b7b; }
+`;
+/** You and your group, for the list at the side of a map. Empty when alone. */
+function groupRows() {
+  const p = selfPayload(), local = p.local || null, me = local || p, own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
+  const list = (live.self.online ? groupStats.allies().group || [] : local?.group || []).filter((m) => m && String(m.steamId) !== own).slice(0, 12);
+  if (!me.online || !list.length) return [];
+  const st = Object.fromEntries(VITAL_KEYS.map((k) => [k, typeof me[k] === "number" ? Math.round(Math.max(0, Math.min(1, me[k])) * 100) : null]));
+  const name = (live.self.online ? live.self.playerName || live.self.name || auth.getUser()?.username : yellowtonesLive.myName) || "You";
+  return [{ key: "me", me: true, name: String(name).slice(0, 40), stats: Object.values(st).some((v) => v != null) ? st : null }, ...list.map((m) => ({ key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), dead: !!m.isDead, stats: m.stats || null }))];
+}
+const HUB_MAP_CSS = GROUP_CSS + `
 body:has(.lm-sec) :is(.hdr, .ftr, .drawer, .lm-hero, .lm-stats, .lm-foot, .lm-legend) { display: none !important; }
 .lm-sec { position: fixed !important; inset: 0 !important; z-index: 40; margin: 0 !important; padding: 8px 0 !important; overflow: hidden; background: #0b0f0d; }
 html:has(.lm-sec) { overflow: hidden !important; }
-.lm-sec .lm-right button:has(+ .lm-ring) { display: none !important; }
+.lm-sec .lm-right button:has(+ .lm-ring), .lm-sec .lm-ring { display: none !important; }
+html.cc-live .lm-me { left: var(--cc-x) !important; top: var(--cc-y) !important; }
+.cc-mate { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; font: 700 11px/1 Rajdhani, Archivo, Inter, sans-serif; color: #fff; }
+.cc-mate::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle, rgba(190,228,255,.95), rgba(90,175,255,.6) 40%, rgba(40,120,255,0) 70%); }
+.cc-mate::after { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: #f0f9ff; border: 2px solid rgba(0,0,0,.75); }
+.cc-mate.dead { opacity: .45; }
+.cc-label { position: absolute; bottom: 11px; left: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 1; }
+.cc-mate.below .cc-label { bottom: auto; top: 11px; }
+.cc-name { white-space: nowrap; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
 /* The map always follows the server the user plays on: no links to the others, no panel that only says where the drops are. */
 .lm-sec :is(.lm-dp-where, .lm-dp-box:has(.lm-dp-others)), .lm-sec .lm-dp:has(.lm-dp-off), .lm-sec:has(.lm-dp-off) .lm-dropbtn { display: none !important; }
 .lm-sec .lm-main:has(.lm-dp-off) { grid-template-columns: minmax(0, 1fr) !important; }
@@ -2185,6 +2226,7 @@ class DenHub {
   }
   onShown(name) {
     this.shown = String(name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    this.sendLive();
     if (this.where === "map") console.log("[Den hub] page shows", this.shown, "playing on", this.server() || "?");
     syncOverlay();
   }
@@ -2228,12 +2270,14 @@ class DenHub {
     this.view.webContents.setAudioMuted(false);
     this.view.webContents.focus();
     this.sendPin();
+    this.sendLive();
     if (this.where === "map") console.log("[Den hub] live map shown", this.server());
     syncOverlay();
   }
   detach() {
     if (this.panel !== "ready" || !this.view) return;
     this.panel = "loading";
+    if (!this.view.webContents.isDestroyed()) this.view.webContents.send("site:live", null);
     if (overlayWin && !overlayWin.isDestroyed()) overlayWin.contentView.removeChildView(this.view);
     if (!this.view.webContents.isDestroyed()) this.view.webContents.setAudioMuted(true);
     if (this.win && !this.win.isDestroyed()) {
@@ -2250,6 +2294,14 @@ class DenHub {
     if (!this.win || this.win.isDestroyed() || !this.view || this.panel === "ready") return;
     const [width, height] = this.win.getContentSize();
     this.view.setBounds({ x: 0, y: 0, width, height });
+  }
+  /** Own place and group on the live map, as soon as the client knows them. */
+  sendLive() {
+    if (this.panel !== "ready" || this.where !== "map" || !this.view || this.view.webContents.isDestroyed()) return;
+    const here = live.self.online && (!this.shown || !this.server() || this.shown === this.server());
+    const at = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null, me = here ? at(live.self.position) : null, own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
+    const mates = !here ? [] : (groupStats.allies().group || []).filter((m) => m && at(m.position) && String(m.steamId) !== own).slice(0, 20).map((m) => ({ key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), ...at(m.position), dead: !!m.isDead, stats: m.stats || null }));
+    this.view.webContents.send("site:live", { me, mates, rows: groupRows() });
   }
   /** The waypoint may come from the client's own map. */
   async sendPin() {
@@ -2349,6 +2401,7 @@ class DenHub {
       this.loaded = true;
       if (this.panel === "loading") this.attach();
       else this.sendPin();
+      this.sendLive();
     });
     wc.on("did-fail-load", (_e, code, text, _url, main) => {
       if (this.view !== view || !main || code === -3) return;
@@ -2651,10 +2704,184 @@ class DenStats {
 const denStats = new DenStats();
 function selfPayload() {
   const local = live.self.online ? null : localPosition.payload();
+  if (local?.group?.length) local.group = groupStats.with(local.group);
   const server = localPosition.server();
   if (server.kind === "yellowtones" && localPosition.inWorld && yellowtonesPlayers.info) Object.assign(server, yellowtonesPlayers.info);
   return local ? { ...live.self, local, server } : { ...live.self, ...localPosition.denVitals(), server };
 }
+const GROUP_RELAY = process.env.CRACKED_HEADLESS ? process.env.CRACKED_GROUP_RELAY || "" : "";
+/** The relay wants to hear from us at least this often. */
+const GROUP_ALIVE_MS = 15e3;
+/** Stats of the members of our group who use this client. Sent only while in a group on a server that tells us who is in it. */
+class GroupStats {
+  timer = null;
+  ws = null;
+  open = false;
+  retryAt = 0;
+  retryMs = 2e3;
+  sentAt = 0;
+  sentPos = null;
+  sentBody = "";
+  /** key of the member (steamId) -> stats 0..100 */
+  mates = {};
+  lostAt = 0;
+  aloneAt = 0;
+  logged = new Set();
+  start() {
+    if (!this.timer && GROUP_RELAY) this.timer = setInterval(() => this.tick(), 500);
+  }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.close();
+  }
+  once(key, text) {
+    if (this.logged.has(key)) return;
+    this.logged.add(key);
+    console.log("[Group]", text);
+  }
+  id(type, srv, value) {
+    // The relay never sees names or Steam ids, only these.
+    return type + ":" + require("node:crypto").createHash("sha256").update(`crackedclient-group|${srv}|${value}`).digest("hex").slice(0, 24);
+  }
+  idsOf(srv, steam, names) {
+    const out = /^\d{10,25}$/.test(String(steam ?? "")) ? [this.id("s", srv, String(steam))] : [];
+    for (const n of names) {
+      const v = normName(n);
+      if (v && !out.includes(this.id("n", srv, v))) out.push(this.id("n", srv, v));
+    }
+    return out.slice(0, 6);
+  }
+  /** What the relay gets, or null when there is nobody to share with. */
+  report() {
+    if (settings.get().general.shareGroupStats === false || !gameWindow.state.found) return null;
+    const server = localPosition.server(), p = selfPayload(), me = p.local || p;
+    if (!me.online) return null;
+    let srv = "", list = [], ids = [];
+    if (live.self.online) {
+      srv = "den:" + (denHub.server() || normName(live.self.serverName));
+      list = live.allies.group || [];
+      const u = auth.getUser() || {};
+      ids = this.idsOf(srv, live.self.steamId ?? u.steamId, [live.self.name, live.self.playerName, u.username]);
+      this.once("self", "self fields: " + Object.keys(live.self).join(", "));
+      if (list[0]) this.once("member", "member fields: " + Object.keys(list[0]).join(", ") + " | own Steam id known: " + ids.some((x) => x[0] === "s"));
+    } else if (server.kind === "yellowtones" && localPosition.tracking()) {
+      srv = "yt";
+      list = localPosition.group;
+      ids = this.idsOf(srv, null, [yellowtonesLive.myName]);
+    }
+    const own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
+    list = list.filter((m) => m && !m.isDead && (m.steamId ?? m.name) != null && String(m.steamId) !== own);
+    if (!list.length) return null;
+    const xy = (q) => q && Number.isFinite(q.x) && Number.isFinite(q.y) ? [Math.round(q.x), Math.round(q.y)] : null;
+    const st = Object.fromEntries(VITAL_KEYS.map((k) => [k, typeof me[k] === "number" ? Math.round(Math.max(0, Math.min(1, me[k])) * 100) : null]));
+    return { srv, ids, st, pos: xy(me.position), grp: list.slice(0, 20).map((m) => ({ k: String(m.steamId ?? m.name).slice(0, 90), ids: this.idsOf(srv, m.steamId, [m.name]), pos: xy(m.position) })) };
+  }
+  tick() {
+    const now = Date.now(), r = this.report();
+    if (this.lostAt && now - this.lostAt > 2e4) {
+      this.lostAt = 0;
+      this.set({});
+    }
+    if (!r) {
+      // The live data can miss for a moment: the connection stays a little longer.
+      this.aloneAt ||= now;
+      if (now - this.aloneAt > 1e4 && this.ws) this.close();
+      if (now - this.aloneAt > 1e4) this.set({});
+      return;
+    }
+    this.aloneAt = 0;
+    if (!this.ws) {
+      if (now >= this.retryAt) this.connect();
+      return;
+    }
+    if (!this.open) return;
+    const body = JSON.stringify([r.srv, r.ids, r.st, r.grp.map((g) => [g.k, g.ids])]), gone = now - this.sentAt;
+    const far = !r.pos !== !this.sentPos || r.pos && Math.hypot(r.pos[0] - this.sentPos[0], r.pos[1] - this.sentPos[1]) > 300;
+    if (!(body !== this.sentBody && gone >= 1e3 || far && gone >= 2500 || gone >= GROUP_ALIVE_MS)) return;
+    this.sentAt = now;
+    this.sentBody = body;
+    this.sentPos = r.pos;
+    this.ws.send(JSON.stringify({ v: 1, ...r }));
+  }
+  connect() {
+    let ws;
+    try {
+      ws = this.ws = new WebSocket(GROUP_RELAY);
+    } catch (e) {
+      this.once("bad", "relay address: " + e.message);
+      this.retryAt = Infinity;
+      return;
+    }
+    const over = () => {
+      if (this.ws !== ws) return;
+      if (this.open) console.log("[Group] relay connection lost");
+      this.drop();
+      this.lostAt = Date.now();
+      this.retryAt = Date.now() + this.retryMs * (0.75 + Math.random() / 2);
+      this.retryMs = Math.min(6e4, this.retryMs * 2);
+    };
+    ws.onopen = () => {
+      if (this.ws !== ws) return ws.close();
+      this.open = true;
+      this.sentAt = 0;
+      console.log("[Group] relay connected");
+    };
+    ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      let m;
+      try {
+        m = JSON.parse(e.data)?.m;
+      } catch {
+      }
+      if (!m || typeof m !== "object") return;
+      this.retryMs = 2e3;
+      this.lostAt = 0;
+      const mates = {};
+      for (const [k, v] of Object.entries(m).slice(0, 20)) {
+        if (!v || typeof v !== "object") continue;
+        mates[k] = Object.fromEntries(VITAL_KEYS.map((q) => [q, typeof v[q] === "number" && v[q] >= 0 && v[q] <= 100 ? Math.round(v[q]) : null]));
+      }
+      this.set(mates);
+    };
+    ws.onerror = over;
+    ws.onclose = over;
+  }
+  drop() {
+    const ws = this.ws;
+    this.ws = null;
+    this.open = false;
+    try {
+      ws?.close();
+    } catch {
+    }
+  }
+  close() {
+    if (this.open) console.log("[Group] relay closed, no group");
+    this.drop();
+    this.retryAt = 0;
+    this.retryMs = 2e3;
+  }
+  set(mates) {
+    if (JSON.stringify(mates) === JSON.stringify(this.mates)) return;
+    const n = Object.keys(mates).length;
+    if (n !== Object.keys(this.mates).length) console.log(`[Group] stats of ${n} member(s)`);
+    this.mates = mates;
+    if (live.self.online) sendAll("live:allies", this.allies());
+    else sendAll("live:self", selfPayload());
+  }
+  with(group) {
+    if (!Object.keys(this.mates).length || settings.get().general.shareGroupStats === false) return group;
+    return (group || []).map((m) => {
+      const stats = m && this.mates[String(m.steamId ?? m.name).slice(0, 90)];
+      return stats ? { ...m, stats } : m;
+    });
+  }
+  allies() {
+    return { ...live.allies, group: this.with(live.allies.group) };
+  }
+}
+const groupStats = new GroupStats();
 let uIOhook = null;
 let UiohookKey = {};
 let labelByCode = /* @__PURE__ */ new Map();
@@ -3688,6 +3915,7 @@ async function main() {
     localPosition.start();
     yellowtonesLive.start();
     yellowtonesPlayers.start();
+    groupStats.start();
     denSite.start();
     denRain.start();
   } else {
@@ -3773,6 +4001,10 @@ function showMain() {
   mainWin.focus();
 }
 function sendAll(channel, payload, exceptWebContentsId) {
+  if (channel === "live:self" || channel === "live:allies") {
+    denHub.sendLive();
+    yellowtonesLive.sendGroup();
+  }
   for (const w of [mainWin, overlayWin]) {
     if (w && !w.isDestroyed() && w.webContents.id !== exceptWebContentsId) w.webContents.send(channel, payload);
   }
@@ -3899,7 +4131,7 @@ function wireEvents() {
   live.on("self", () => sendAll("live:self", selfPayload()));
   localPosition.on("change", () => sendAll("live:self", selfPayload()));
   localPosition.on("server", denLink);
-  live.on("allies", (a) => sendAll("live:allies", a));
+  live.on("allies", () => sendAll("live:allies", groupStats.allies()));
   live.on("server", (sv) => sendAll("live:server", sv));
   siteSocket.on("quest", (ev) => sendAll("quests:event", ev));
   siteSocket.on("event", (ev) => {
@@ -4017,6 +4249,7 @@ function wireEvents() {
     localPosition.stop();
     yellowtonesLive.stop();
     yellowtonesPlayers.stop();
+    groupStats.stop();
     denSite.stop();
     denHub.stop();
     denRain.stop();
@@ -4057,7 +4290,7 @@ function registerIpc() {
   electron.ipcMain.handle("auth:logout", () => auth.logout());
   electron.ipcMain.handle("auth:openVerify", () => auth.openVerifyPage());
   electron.ipcMain.handle("auth:token", () => updater.gate.den.ok ? auth.getToken() : null);
-  electron.ipcMain.handle("live:snapshot", () => ({ connection: live.connection, self: selfPayload(), allies: live.allies, server: live.server }));
+  electron.ipcMain.handle("live:snapshot", () => ({ connection: live.connection, self: selfPayload(), allies: groupStats.allies(), server: live.server }));
   electron.ipcMain.handle("live:refreshClan", () => live.refreshClan());
   let voiceShown = { rest: "", level: 0, at: 0 };
   electron.ipcMain.on("voice:snapshot", (_e, snap) => {

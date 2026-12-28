@@ -8070,7 +8070,8 @@ const DEFAULT_SETTINGS = {
     launchOnStartup: false,
     startMinimized: false,
     closeToTray: true,
-    rainAuto: false
+    rainAuto: false,
+    shareGroupStats: true
   },
   voice: {
     autoConnect: true,
@@ -8104,6 +8105,7 @@ const DEFAULT_SETTINGS = {
     minimapRotate: false,
     otherServers: true,
     showPrime: true,
+    showGroupStats: true,
     showWallet: true,
     showRain: true,
     minimapShape: "round",
@@ -8125,6 +8127,7 @@ const DEFAULT_SETTINGS = {
       notifications: { corner: "top-right", x: 24, y: 320 },
       tracker: { corner: "top-left", x: 24, y: 64 },
       prime: { corner: "top-left", x: 24, y: 340 },
+      group: { corner: "bottom-left", x: 24, y: 290 },
       chat: { corner: "bottom-left", x: 24, y: 90 }
     }
   },
@@ -8292,6 +8295,60 @@ function assetUrl(publicPath) {
 }
 const GROUP_COLOR = "#7cc4f2";
 /** Soft light around a member of the player's group. */
+const MATE_ICONS = {
+  health: ["M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"],
+  stamina: ["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"],
+  growth: ["M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3", "M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4", "M5 21h14"],
+  hunger: ["M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23", "m8.29 12.71-2.6 2.6a2.5 2.5 0 1 0-1.65 4.65A2.5 2.5 0 1 0 8.7 18.3l2.59-2.59"],
+  thirst: ["M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z", "M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"]
+};
+const MATE_COLORS = { health: "#e5604f", stamina: "#84c46c", growth: "#c4b5fd", hunger: "#e6a551", thirst: "#5cb0ea" };
+const matePaths = {};
+function mateIcon(ctx, key, x, y, size) {
+  const paths = matePaths[key] ||= MATE_ICONS[key].map((d) => new Path2D(d));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = ctx.fillStyle = MATE_COLORS[key];
+  for (const p of paths) {
+    if (key === "health" || key === "stamina") ctx.fill(p);
+    ctx.stroke(p);
+  }
+  ctx.restore();
+}
+/** Stats of a member above the name; `bottom` is the top of the name. Small: only the two bars. Below: under the marker, from `bottom` down. */
+function drawMateStats(ctx, s, bottom, small, below = false) {
+  const bars = ["health", "stamina"].filter((k) => s[k] != null), nums = small ? [] : ["growth", "hunger", "thirst"].filter((k) => s[k] != null);
+  if (!bars.length && !nums.length) return;
+  const bh = small ? 3 : 5, step = small ? 5 : 10, cell = 37, pad = small ? 2 : 4, w = small ? 40 : Math.max(nums.length * cell, 80), h = bars.length * step + (nums.length ? 12 : 0) - (small ? 2 : 0);
+  let y = below ? bottom + pad : bottom - h - pad;
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 9, 18, 0.92)";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2 - pad, y - pad, w + pad * 2, h + pad * 2, small ? 2 : 4);
+  ctx.fill();
+  for (const k of bars) {
+    const x = -w / 2 + (small ? 0 : 13), len = w / 2 - x;
+    if (!small) mateIcon(ctx, k, -w / 2, y - 0.5, 9);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fillRect(x, y + (small ? 0 : 1.5), len, bh);
+    ctx.fillStyle = s[k] <= 20 ? "#ff4d4d" : MATE_COLORS[k];
+    ctx.fillRect(x, y + (small ? 0 : 1.5), len * s[k] / 100, bh);
+    y += step;
+  }
+  ctx.font = "700 10px Rajdhani, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  nums.forEach((k, i) => {
+    const x = -nums.length * cell / 2 + i * cell;
+    mateIcon(ctx, k, x, y + 1, 10);
+    ctx.fillStyle = k !== "growth" && s[k] <= 20 ? "#ff7b7b" : "#fff";
+    ctx.fillText(s[k] + "%", x + 12.5, y + 6.5);
+  });
+  ctx.restore();
+}
 function groupGlow(ctx, radius) {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
   g.addColorStop(0, "rgba(190, 228, 255, 1)");
@@ -8764,6 +8821,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
               ctx.fillStyle = "#fff";
               ctx.fillText(name, 0, -10);
             }
+            if (a.stats && !a.isDead) drawMateStats(ctx, a.stats, props.showNames && a.name ? -22 : -11, true);
           }
           ctx.restore();
         };
@@ -9086,6 +9144,7 @@ const COLORABLE_WIDGETS = [
   { id: "rain", label: "Clawcoin rain" },
   { id: "tracker", label: "Quest tracker" },
   { id: "prime", label: "Prime Elder" },
+  { id: "group", label: "Group" },
   { id: "chat", label: "Clan chat" },
   { id: "notifications", label: "Popups" }
 ];

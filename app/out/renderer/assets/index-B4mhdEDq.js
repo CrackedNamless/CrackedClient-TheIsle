@@ -4993,8 +4993,9 @@ const _hoisted_28$1 = { class: "ctl" };
 const _hoisted_29$1 = { class: "val" };
 /** Widgets that have something to show on this server ({ kind, den }). */
 function serverOffers(server, key) {
+  if (key === "group") return false;
   if (server?.den) return key !== "prime";
-  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime");
+  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime" || key === "group");
 }
 /** Health can only be read where the server sends it. */
 function offeredVitals(all, self) {
@@ -5098,6 +5099,20 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             label: "Clawcoin rain",
             hint: "Shows the rain of the site (Santa's Rain) in game, with the key to join it."
           }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          serverOffers(unref(live).self.server, "group") ? (openBlock(), createElementBlock(Fragment, { key: "group" }, [
+            createVNode(_sfc_main$h, {
+              modelValue: unref(st).s.general.shareGroupStats !== false,
+              "onUpdate:modelValue": ($event) => unref(st).s.general.shareGroupStats = $event,
+              label: "Share stats with my group",
+              hint: "Health, stamina, growth, food and water, above the name on the minimap and the client map. Only between group members who use this client and leave this on."
+            }, null, 8, ["modelValue", "onUpdate:modelValue"]),
+            createVNode(_sfc_main$h, {
+              modelValue: unref(st).s.overlay.showGroupStats !== false,
+              "onUpdate:modelValue": ($event) => unref(st).s.overlay.showGroupStats = $event,
+              label: "Group widget",
+              hint: "The same stats in their own widget. Move and size it under Arrange widgets."
+            }, null, 8, ["modelValue", "onUpdate:modelValue"])
+          ], 64)) : createCommentVNode("", true),
           serverOffers(unref(live).self.server, "prime") ? (openBlock(), createBlock(_sfc_main$h, {
             key: "overlay.showPrime",
             modelValue: unref(st).s.overlay.showPrime !== false,

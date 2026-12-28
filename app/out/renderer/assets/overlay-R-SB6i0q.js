@@ -142,6 +142,7 @@ const WIDGET_SPECS = {
   chat: { base: { w: 340, h: 180 }, min: { w: 200, h: 90 }, max: { w: 900, h: 700 }, fit: "width" },
   tracker: { base: { w: 300, h: 260 }, min: { w: 180, h: 80 }, max: { w: 700, h: 900 }, fit: "width", hAuto: true },
   prime: { base: { w: 260, h: 420 }, min: { w: 170, h: 80 }, max: { w: 600, h: 1000 }, fit: "width", hAuto: true },
+  group: { base: { w: 200, h: 420 }, min: { w: 120, h: 60 }, max: { w: 520, h: 1000 }, fit: "width", hAuto: true },
   // Popup stack: width scales the popups, height caps how far the stack may grow.
   notifications: { base: { w: 340, h: 260 }, min: { w: 200, h: 70 }, max: { w: 640, h: 800 }, fit: "width", hAuto: true }
 };
@@ -652,6 +653,60 @@ const _sfc_main$b = /* @__PURE__ */ defineComponent({
 const ServerInfoWidget = /* @__PURE__ */ _export_sfc(_sfc_main$b, [["__scopeId", "data-v-58e29727"]]);
 const GROUP_COLOR = "#7cc4f2";
 /** Soft light around a member of the player's group. */
+const MATE_ICONS = {
+  health: ["M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"],
+  stamina: ["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"],
+  growth: ["M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3", "M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4", "M5 21h14"],
+  hunger: ["M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23", "m8.29 12.71-2.6 2.6a2.5 2.5 0 1 0-1.65 4.65A2.5 2.5 0 1 0 8.7 18.3l2.59-2.59"],
+  thirst: ["M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z", "M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"]
+};
+const MATE_COLORS = { health: "#e5604f", stamina: "#84c46c", growth: "#c4b5fd", hunger: "#e6a551", thirst: "#5cb0ea" };
+const matePaths = {};
+function mateIcon(ctx, key, x, y, size) {
+  const paths = matePaths[key] ||= MATE_ICONS[key].map((d) => new Path2D(d));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = ctx.fillStyle = MATE_COLORS[key];
+  for (const p of paths) {
+    if (key === "health" || key === "stamina") ctx.fill(p);
+    ctx.stroke(p);
+  }
+  ctx.restore();
+}
+/** Stats of a member above the name; `bottom` is the top of the name. Small: only the two bars. Below: under the marker, from `bottom` down. */
+function drawMateStats(ctx, s, bottom, small, below = false) {
+  const bars = ["health", "stamina"].filter((k) => s[k] != null), nums = small ? [] : ["growth", "hunger", "thirst"].filter((k) => s[k] != null);
+  if (!bars.length && !nums.length) return;
+  const bh = small ? 3 : 5, step = small ? 5 : 10, cell = 37, pad = small ? 2 : 4, w = small ? 40 : Math.max(nums.length * cell, 80), h = bars.length * step + (nums.length ? 12 : 0) - (small ? 2 : 0);
+  let y = below ? bottom + pad : bottom - h - pad;
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 9, 18, 0.92)";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2 - pad, y - pad, w + pad * 2, h + pad * 2, small ? 2 : 4);
+  ctx.fill();
+  for (const k of bars) {
+    const x = -w / 2 + (small ? 0 : 13), len = w / 2 - x;
+    if (!small) mateIcon(ctx, k, -w / 2, y - 0.5, 9);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fillRect(x, y + (small ? 0 : 1.5), len, bh);
+    ctx.fillStyle = s[k] <= 20 ? "#ff4d4d" : MATE_COLORS[k];
+    ctx.fillRect(x, y + (small ? 0 : 1.5), len * s[k] / 100, bh);
+    y += step;
+  }
+  ctx.font = "700 10px Rajdhani, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  nums.forEach((k, i) => {
+    const x = -nums.length * cell / 2 + i * cell;
+    mateIcon(ctx, k, x, y + 1, 10);
+    ctx.fillStyle = k !== "growth" && s[k] <= 20 ? "#ff7b7b" : "#fff";
+    ctx.fillText(s[k] + "%", x + 12.5, y + 6.5);
+  });
+  ctx.restore();
+}
 function groupGlowMap(ctx, radius) {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
   g.addColorStop(0, "rgba(190, 228, 255, 1)");
@@ -1156,6 +1211,11 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
         ctx.strokeText(a.name, 0, -13);
         ctx.fillStyle = "#fff";
         ctx.fillText(a.name, 0, -13);
+        if (a.stats && !a.isDead) {
+          // Not on top of the user's own marker.
+          const u = selfUV(), q = u && toScreen(u.u, u.v), below = !!q && Math.abs(q.x - p.x) < 80 && q.y - p.y < 4 && q.y - p.y > -95;
+          drawMateStats(ctx, a.stats, below ? 12 : -28, false, below);
+        }
         ctx.restore();
       };
       if (props.showGroup) for (const a of props.allies.group) drawMate(a, a.isDead ? GROUP_COLOR : "#f0f9ff", true);
@@ -1668,6 +1728,16 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
             online.value ? V("div", { class: "ccm-tracker-sub" }, props.self.external ? `${props.self.serverName} · ${props.self.tracking ? "live" : "updates when you open Status Report (Tab)"}` : `${prettyDino(props.self.dinoClass)}${props.self.serverName ? " · " + props.self.serverName : ""}`) : null
           ])
         ]),
+        (() => {
+          const s = props.self.local || props.self, pc = (v) => typeof v === "number" ? Math.round(Math.max(0, Math.min(1, v)) * 100) : null, own = String(props.self.steamId ?? "-");
+          const list = (props.allies.group || []).filter((m) => m && String(m.steamId) !== own).slice(0, 12);
+          if (!online.value || !list.length) return null;
+          const me = { steamId: "me", me: true, name: props.self.playerName || "You", stats: { health: pc(s.health), stamina: pc(s.stamina), growth: pc(s.growth), hunger: pc(s.hunger), thirst: pc(s.thirst) } };
+          return V("div", { class: "ccm-group", style: { position: "absolute", right: "20px", top: "180px", width: "324px", maxHeight: "calc(100vh - 350px)", overflow: "hidden", zIndex: 5, pointerEvents: "none" } }, [
+            V("div", { class: "ccm-map-tracker-eyebrow", style: { padding: "0 0 8px", textShadow: "0 1px 3px #000" } }, "Group " + (list.length + 1)),
+            createVNode(GroupWidget, { list: true, mates: [me, ...list.map((m) => ({ steamId: m.steamId, name: m.name, dead: !!m.isDead, stats: m.stats || null }))] })
+          ]);
+        })(),
         V("div", { class: "ccm-bottom-right" }, [
           V("div", { class: "ccm-map-zoom-stack" }, [
             V("button", { class: "ccm-map-zoom-btn", type: "button", title: "Zoom in", onClick: () => zoomBy(0.5) }, [icon(CcmPlus, "ccm-ic-md")]),
@@ -1981,8 +2051,9 @@ const _hoisted_16$2 = ["onClick"];
 const _hoisted_17$2 = { class: "flex cursor-pointer items-center gap-1.5 text-[11px] text-white/60" };
 /** Widgets that have something to show on this server ({ kind, den }). */
 function serverOffers(server, key) {
+  if (key === "group") return false;
   if (server?.den) return key !== "prime";
-  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime");
+  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime" || key === "group");
 }
 /** Health can only be read where the server sends it. */
 function offeredVitals(all, self) {
@@ -2024,6 +2095,9 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       } },
       { key: "prime", label: "Prime Elder", get: () => st.s.overlay.showPrime !== false, set: (v) => {
         st.s.overlay.showPrime = v;
+      } },
+      { key: "group", label: "Group", get: () => st.s.overlay.showGroupStats !== false, set: (v) => {
+        st.s.overlay.showGroupStats = v;
       } },
       { key: "chat", label: "Clan chat", get: () => st.s.overlay.showChat, set: (v) => {
         st.s.overlay.showChat = v;
@@ -51523,6 +51597,36 @@ const SiteMapFrame = /* @__PURE__ */ defineComponent({
 });
 const ccText = (v) => v == null ? "\u2013" : (v / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const CoinIcon = () => createVNode("svg", { viewBox: "0 0 24 24", width: 14, height: 14, fill: "none", stroke: "var(--accent, #fcd34d)", "stroke-width": 2, style: { flexShrink: 0 } }, [createVNode("circle", { cx: 12, cy: 12, r: 9 }), createVNode("path", { d: "M15 9.5a4 4 0 1 0 0 5", "stroke-linecap": "round" })]);
+const GROUP_SAMPLE = [
+  { steamId: "a", name: "Raptor", stats: { health: 86, stamina: 62, growth: 74, hunger: 55, thirst: 91 } },
+  { steamId: "b", name: "Stego", stats: { health: 41, stamina: 100, growth: 100, hunger: 18, thirst: 67 } }
+];
+const GroupWidget = /* @__PURE__ */ defineComponent({
+  __name: "GroupWidget",
+  props: { mates: {}, list: Boolean },
+  setup(props) {
+    const ICONS = { health: Heart, stamina: Zap, hunger: Drumstick, thirst: Droplets, growth: Sprout };
+    const all = !!props.list;
+    const h = (tag, style, kids) => createBaseVNode(tag, { style }, kids);
+    const icon = (k) => createVNode(ICONS[k], { style: `width:13px;height:13px;flex:none;color:${MATE_COLORS[k]}` + (k === "health" || k === "stamina" ? ";fill:currentColor" : "") });
+    const low = (k, v) => k !== "growth" && v <= 20;
+    return () => h("div", "display:flex;flex-direction:column;gap:6px;width:100%", props.mates.map((m) => createBaseVNode("div", {
+      key: m.steamId ?? m.name,
+      class: "group-mate",
+      style: "padding:7px 9px 6px;border-radius:4px;background:rgba(11,9,18,.82);border:1px solid var(--accent-border, rgba(196,181,253,.18))"
+    }, [
+      ...!all ? [] : [h("div", "display:flex;align-items:baseline;gap:6px;font:700 13px/1.2 Rajdhani,sans-serif;color:#fff" + (m.dead || !m.stats ? "" : ";margin-bottom:6px"), [h("span", "overflow:hidden;white-space:nowrap;text-overflow:ellipsis", m.name || "Group member"), m.me && m.name !== "You" || m.dead ? h("span", "flex:none;font-size:11px;color:#a78bfa", m.me ? "you" : "dead") : null])],
+      ...all && !m.stats && !m.dead ? [h("div", "margin-top:3px;font:500 11px/1.2 Rajdhani,sans-serif;color:rgba(255,255,255,.55)", "No stats received")] : [],
+      ...m.dead || !m.stats ? [] : ["health", "stamina"].filter((k) => m.stats[k] != null).map((k) => createBaseVNode("div", { key: k, style: "display:flex;align-items:center;gap:6px;margin-bottom:4px" }, [
+        icon(k),
+        h("div", "flex:1;height:7px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.14)", [h("div", `height:100%;width:${m.stats[k]}%;background:${low(k, m.stats[k]) ? "#ff4d4d" : MATE_COLORS[k]}`, [])]),
+        h("span", "width:23px;text-align:right;font:700 12px/1 Rajdhani,sans-serif;color:#fff", String(m.stats[k]))
+      ])),
+      m.dead || !m.stats ? null : h("div", "display:flex;justify-content:space-between;gap:4px;margin-top:5px", ["growth", "hunger", "thirst"].filter((k) => m.stats[k] != null).map((k) => createBaseVNode("span", { key: k, style: `display:flex;align-items:center;gap:4px;font:700 13px/1 Rajdhani,sans-serif;color:${low(k, m.stats[k]) ? "#ff7b7b" : "#fff"}` }, [icon(k), h("span", "", m.stats[k] + "%")]))),
+      all ? null : h("div", "margin-top:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 13px/1.2 Rajdhani,sans-serif;color:#d9eeff", m.name || "Group member")
+    ])));
+  }
+});
 const WalletWidget = /* @__PURE__ */ defineComponent({
   __name: "WalletWidget",
   props: { crates: Object, hotkey: String },
@@ -51670,6 +51774,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
       else if (id === "chat") st.s.overlay.showChat = false;
       else if (id === "server") st.s.overlay.showServer = false;
       else if (id === "prime") st.s.overlay.showPrime = false;
+      else if (id === "group") st.s.overlay.showGroupStats = false;
       else if (id === "wallet") st.s.overlay.showWallet = false;
       else if (id === "rain") st.s.overlay.showRain = false;
       else if (id === "notifications") st.s.overlay.showNotifications = false;
@@ -51719,6 +51824,11 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     const showNotifications = computed(() => st.s.overlay.showNotifications && serverOffers(live.self.server, "notifications") && (mode.value === "none" && mapSelf.value.online || edit.value));
     const notifUpwards = computed(() => st.s.overlay.placements.notifications.corner.startsWith("bottom"));
     const showPrime = computed(() => st.s.overlay.showPrime !== false && serverOffers(live.self.server, "prime") && (edit.value || !!mapSelf.value.dino));
+    const groupMates = computed(() => {
+      const l = (mapAllies.value.group || []).filter((m) => m && m.stats && !m.isDead).slice(0, 8);
+      return edit.value && !l.length ? GROUP_SAMPLE : l;
+    });
+    const showGroupStats = computed(() => st.s.overlay.showGroupStats !== false && serverOffers(live.self.server, "group") && groupMates.value.length > 0);
     const showTracker = computed(() => st.s.tracker.enabled && (live.self.online || edit.value && live.self.server?.den));
     const showChat = computed(() => st.s.overlay.showChat && (edit.value && live.self.server?.den || live.self.online && !!social.state.clan.info));
     return (_ctx2, _cache2) => {
@@ -51958,6 +52068,30 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
             }), {
               default: withCtx(() => [
                 createVNode(PrimeWidget, { dino: mapSelf.value.dino || PRIME_PREVIEW }, null, 8, ["dino"])
+              ]),
+              _: 1
+            }, 16, ["accent", "colorable", "placement", "edit-mode", "zoom", "size-label"])) : createCommentVNode("", true),
+            showGroupStats.value ? (openBlock(), createBlock(_sfc_main$f, mergeProps({
+              key: 10,
+              id: "group",
+              accent: accentFor("group"),
+              colorable: colorable.value,
+              label: "Group",
+              placement: unref(st).s.overlay.placements.group,
+              "edit-mode": edit.value,
+              zoom: unref(st).s.overlay.scale,
+              resizable: ""
+            }, boxOf("group"), {
+              "size-label": sizeLabel("group"),
+              onSave: save,
+              onGuides,
+              onColor: setColor,
+              onHide: hide,
+              onResizeStart: resizeStart,
+              onResize: resize
+            }), {
+              default: withCtx(() => [
+                createVNode(GroupWidget, { mates: groupMates.value }, null, 8, ["mates"])
               ]),
               _: 1
             }, 16, ["accent", "colorable", "placement", "edit-mode", "zoom", "size-label"])) : createCommentVNode("", true),
