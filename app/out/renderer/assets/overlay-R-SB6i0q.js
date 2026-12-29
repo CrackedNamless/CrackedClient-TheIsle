@@ -1760,33 +1760,21 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
     };
   }
 });
-const _hoisted_1$9 = { class: "panel relative w-[440px] animate-fade-in" };
-const _hoisted_2$9 = { class: "flex items-start justify-between p-5 pb-3" };
-const _hoisted_3$9 = { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" };
-const _hoisted_4$7 = {
-  key: 0,
-  class: "text-xl text-red-300"
-};
-const _hoisted_5$5 = { class: "mt-0.5 text-xs text-white/40" };
-const _hoisted_6$4 = { key: 0 };
-const _hoisted_7$4 = { class: "flex gap-1" };
-const _hoisted_8$3 = { class: "px-5" };
-const _hoisted_9$3 = { class: "grid grid-cols-2 gap-2 p-5" };
-const _hoisted_10$3 = ["disabled", "title"];
-const _hoisted_11$3 = ["disabled", "title"];
-const _hoisted_12$3 = { class: "qa-label" };
-const _hoisted_13$3 = ["disabled", "title"];
-const _hoisted_14$3 = ["disabled", "title"];
-const _hoisted_15$3 = ["disabled", "title"];
-const _hoisted_16$3 = { class: "qa-label" };
-const _hoisted_17$3 = { class: "qa-hint" };
+const Snowflake = createLucideIcon("snowflake", [
+  ["path", { d: "M12 2v20M3.34 7l17.32 10M20.66 7 3.34 17", key: "a" }],
+  ["path", { d: "m9 4 3 3 3-3M9 20l3-3 3 3M3.9 11.2 8 10.1 6.9 6M17.1 18 16 13.9l4.1-1.1M6.9 18 8 13.9l-4.1-1.1M20.1 11.2 16 10.1 17.1 6", key: "b" }]
+]);
+/** Price of pausing the growth, as written on the site; it does not send it. */
+const PAUSE_GROWTH_COST = 1e4;
+const CONFIRM_SECONDS = 6;
 const PAUSE_GROWTH_MIN = 0.5;
 const PARK_HOLD_SECONDS = 10;
 const SLAY_ARM_SECONDS = 5;
 const _sfc_main$9 = /* @__PURE__ */ defineComponent({
   __name: "QuickActions",
   props: {
-    self: {}
+    self: {},
+    cc: {}
   },
   emits: ["close"],
   setup(__props, { emit: __emit }) {
@@ -1797,10 +1785,11 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
     const busy = ref(null);
     const message = ref(null);
     const parkRemaining = ref(0);
-    const slayArmed = ref(0);
-    const slayConfirm = ref(false);
+    const st = useSettings();
+    /** The action waiting for its second click: { kind, wait, left } in seconds. */
+    const asked = ref(null);
     let parkTimer = null;
-    let slayTimer = null;
+    let askTimer = null;
     let refreshTimer = null;
     async function load() {
       loading2.value = true;
@@ -1851,6 +1840,16 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
       if (!info.value?.primeEligible) return "Not eligible yet";
       return null;
     });
+    const aging = computed(() => info.value?.aging || null), frozen = computed(() => !!aging.value?.frozen);
+    const freezeReason = computed(() => {
+      if (!online.value) return "Not in game";
+      if (dead.value) return "Dinosaur is dead";
+      if (!aging.value) return "Loading…";
+      if (frozen.value) return null;
+      if (info.value.features && !info.value.features.freezeAging) return "Disabled by admins";
+      if (!aging.value.grown) return "Available at 100% growth";
+      return null;
+    });
     const slayReason = computed(() => {
       if (!online.value) return "Not in game";
       if (dead.value) return "Already dead";
@@ -1867,7 +1866,7 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
         }, 1e3);
       }
       try {
-        const res = await window.crackedClient.dino.action(kind, kind === "pauseGrowth" ? { pause: !paused.value } : void 0);
+        const res = await window.crackedClient.dino.action(kind, kind === "pauseGrowth" ? { pause: !paused.value } : kind === "freezeAging" ? { freeze: !frozen.value } : void 0);
         message.value = { ok: res.ok, text: res.message };
         if (res.ok) setTimeout(load, 1500);
       } finally {
@@ -1877,154 +1876,136 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
         }
         parkRemaining.value = 0;
         busy.value = null;
-        slayConfirm.value = false;
       }
     }
-    function armSlay() {
-      if (slayConfirm.value) {
-        void run("slay");
+    function dropAsk() {
+      clearInterval(askTimer);
+      askTimer = asked.value = null;
+    }
+    /** The first click asks, the second does it. Slay can only be confirmed after a wait. */
+    function ask(kind) {
+      if (busy.value) return;
+      if (asked.value?.kind === kind) {
+        if (asked.value.wait > 0) return;
+        dropAsk();
+        void run(kind);
         return;
       }
-      slayConfirm.value = true;
-      slayArmed.value = SLAY_ARM_SECONDS;
-      slayTimer = setInterval(() => {
-        slayArmed.value = Math.max(0, slayArmed.value - 1);
-        if (slayArmed.value === 0 && slayTimer) {
-          clearInterval(slayTimer);
-          slayTimer = null;
-        }
+      dropAsk();
+      message.value = null;
+      asked.value = { kind, wait: kind === "slay" ? SLAY_ARM_SECONDS : 0, left: CONFIRM_SECONDS };
+      askTimer = setInterval(() => {
+        const a = asked.value;
+        if (a.wait > 0) asked.value = { ...a, wait: a.wait - 1 };
+        else if (a.left > 1) asked.value = { ...a, left: a.left - 1 };
+        else dropAsk();
       }, 1e3);
+    }
+    let autoTimer = null;
+    function setAuto(on) {
+      if (!st.ready) return;
+      const g = st.s.general;
+      g.autoFreezeMax = on ? aging.value?.cost ?? null : null;
+      g.autoFreeze = on;
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(load, 6e3);
     }
     onMounted(() => {
       void load();
-      refreshTimer = setInterval(load, 1e4);
+      refreshTimer = setInterval(load, 5e3);
     });
     onBeforeUnmount(() => {
-      for (const t of [parkTimer, slayTimer, refreshTimer]) if (t) clearInterval(t);
+      for (const t of [parkTimer, askTimer, refreshTimer]) if (t) clearInterval(t);
+      clearTimeout(autoTimer);
     });
-    return (_ctx2, _cache2) => {
-      return openBlock(), createElementBlock("div", {
-        class: "absolute inset-0 flex items-center justify-center bg-black/55",
-        onMousedown: _cache2[5] || (_cache2[5] = withModifiers(($event) => emit("close"), ["self"]))
-      }, [
-        createBaseVNode("div", _hoisted_1$9, [
-          _cache2[10] || (_cache2[10] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
-          createBaseVNode("div", _hoisted_2$9, [
-            createBaseVNode("div", null, [
-              _cache2[6] || (_cache2[6] = createBaseVNode("div", { class: "eyebrow" }, "Live dino", -1)),
-              createBaseVNode("div", _hoisted_3$9, [
-                createTextVNode(toDisplayString(online.value ? unref(prettyDino)(__props.self.dinoClass || info.value?.dinoClass) : "NOT IN GAME") + " ", 1),
-                dead.value ? (openBlock(), createElementBlock("span", _hoisted_4$7, "DEAD")) : createCommentVNode("", true)
-              ]),
-              createBaseVNode("div", _hoisted_5$5, [
-                createTextVNode(toDisplayString(__props.self.serverName || info.value?.serverName || "") + " ", 1),
-                info.value?.parking ? (openBlock(), createElementBlock("span", _hoisted_6$4, " · Parking " + toDisplayString(info.value.parking.used) + "/" + toDisplayString(info.value.parking.total), 1)) : createCommentVNode("", true)
-              ])
+    const e = createBaseVNode, money = (n) => n.toLocaleString("en-US") + " CC", icon = (i, size = 18) => createVNode(i, { size, "aria-hidden": "true" });
+    const pct = (v) => v >= 0.999 ? 100 : Math.floor(v * 100);
+    const age = computed(() => {
+      const a = aging.value;
+      if (!a || !a.grown && !a.frozen && !a.minutes) return null;
+      const m = Math.floor(a.minutes), phase = a.alpha >= 1 ? "Fully aged" : a.alpha > 0 ? "Declining" : "Plateau";
+      return { time: m >= 60 ? Math.floor(m / 60) + "h " + m % 60 + "m" : m + "m", phase, hint: a.frozen ? "Frozen, stats stay as they are" : a.alpha >= 1 ? "Stats at their aged minimum" : a.alpha > 0 ? "Stats " + Math.round(a.alpha * 100) + "% declined" : "Full stats for now" };
+    });
+    const fact = (label, value, note) => e("div", { key: label, class: "la-fact" }, [e("span", null, label), e("b", null, value), e("small", { title: note || "" }, note || "")]);
+    /** One action: { kind, icon, name, text, why, cost, label, working, confirm, cls } */
+    const row = (o) => {
+      const a = asked.value?.kind === o.kind ? asked.value : null, now = busy.value === o.kind;
+      const text = now ? o.working : o.why || (a ? o.confirm : o.text);
+      return e("div", { key: o.kind, class: "la-row " + (o.cls || "") + (o.why ? " is-off" : ""), "data-kind": o.kind }, [
+        icon(o.icon),
+        e("div", { style: { minWidth: 0 } }, [e("div", { class: "la-name" }, o.name), e("div", { class: "la-text" + (o.why && !now ? " why" : "") }, text)]),
+        e("div", { class: "la-cost" + (o.cost ? "" : " free") }, o.cost ? money(o.cost) : o.cost === 0 ? "Free" : ""),
+        e("button", { type: "button", class: "la-go" + (o.kind === "slay" ? " red" : "") + (a ? " ask" : ""), disabled: !!busy.value || !!o.why || a?.wait > 0, onClick: () => o.confirm ? ask(o.kind) : run(o.kind) }, now ? "Working…" : a ? a.wait > 0 ? "Wait " + a.wait + "s" : "Confirm" : o.label)
+      ]);
+    };
+    const autoState = () => {
+      const g = st.s.general, a = aging.value, from = g.autoFreezeFrom;
+      if (!g.autoFreeze) return null;
+      if (!online.value || !a) return ["", "Waits until you are in game."];
+      if (dead.value) return ["", "Waits for your next dinosaur."];
+      if (a.frozen) return ["ok", "Aging is frozen."];
+      if (info.value.auto?.done) return ["", "Resumed by hand: this life is left alone. Switch it off and on to freeze again."];
+      if (from > 0 && a.entombs == null) return ["bad", "The server does not say how often this dinosaur was entombed. Choose \"Any life\" to use it anyway."];
+      if (from > 0 && a.entombs < from) return ["", "Not yet: this is entomb " + a.entombs + " of " + from + "."];
+      if (info.value.auto?.error) return ["bad", info.value.auto.error];
+      return a.grown ? ["ok", "100% reached, freezing now."] : ["ok", "Ready: freezes at 100% growth, now at " + pct(growth.value) + "%."];
+    };
+    const autoBox = () => {
+      const g = st.s.general, s = autoState(), cost = g.autoFreeze ? g.autoFreezeMax ?? aging.value?.cost : aging.value?.cost;
+      return e("div", { key: "auto", class: "la-auto" + (g.autoFreeze ? " on" : "") }, [
+        e("div", { key: "a", class: "la-line" }, [
+          e("div", null, [e("div", { class: "la-name", id: "la-auto-name" }, "Auto freeze"), e("div", { class: "la-text" }, "Freezes by itself as soon as the last entomb reaches 100% growth. " + (cost ? "Pays up to " + money(cost) + ", once per life." : "Pays the price of the site, once per life."))]),
+          e("button", { type: "button", class: "la-switch", role: "switch", "aria-checked": !!g.autoFreeze, "aria-labelledby": "la-auto-name", onClick: () => setAuto(!g.autoFreeze) })
+        ]),
+        g.autoFreeze ? e("div", { key: "b", class: "la-pick" }, [e("span", null, "Last entomb"), ...[[1, "1"], [2, "2"], [3, "3"], [0, "Any life"]].map(([n, label]) => e("button", { key: n, type: "button", class: "la-chip", "aria-pressed": g.autoFreezeFrom === n, title: n === 3 ? "After the third entomb all 16 mutation slots can be full" : "", onClick: () => g.autoFreezeFrom = n }, label))]) : null,
+        s ? e("div", { key: "c", class: "la-state " + s[0], role: "status" }, [e("i"), e("span", null, s[1])]) : null
+      ]);
+    };
+    return () => {
+      const i = info.value, cls = props.self.dinoClass || i?.dinoClass || "", a = aging.value, on = online.value, cost = a?.cost, bd = i?.bodyDrop;
+      const short = (n) => props.cc != null && props.cc / 100 < n ? " You have " + money(Math.floor(props.cc / 100)) + "." : "";
+      return e("div", { class: "absolute inset-0 flex items-center justify-center bg-black/55", onMousedown: withModifiers(() => emit("close"), ["self"]) }, [
+        e("div", { class: "panel relative animate-fade-in la", style: { width: "760px", maxWidth: "94vw", maxHeight: "92vh" } }, [
+          e("div", { class: "glow-line-top" }),
+          e("div", { class: "la-top" }, [
+            e("div", { key: cls, class: "la-pic" + (dead.value ? " is-dead" : "") }, on && cls ? [e("img", { src: assetUrl("/images/dino/" + cls.replace(/^BP_/, "").replace(/_C$/, "") + ".webp"), alt: "", draggable: "false", onError: (ev) => ev.target.style.visibility = "hidden" })] : []),
+            e("div", { style: { minWidth: 0 } }, [
+              e("div", { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" }, on ? unref(prettyDino)(cls) : "NOT IN GAME"),
+              e("div", { class: "la-sub" }, [props.self.serverName || i?.serverName, i?.parking ? "Parking " + i.parking.used + " of " + i.parking.total : ""].filter(Boolean).join(" · ")),
+              on ? e("div", { key: "tags", class: "la-tags" }, [
+                dead.value ? e("span", { key: "d", class: "la-tag bad" }, "Dead") : null,
+                frozen.value ? e("span", { key: "f", class: "la-tag ice" }, [icon(Snowflake, 12), e("span", null, "Aging frozen")]) : null,
+                paused.value ? e("span", { key: "p", class: "la-tag" }, [icon(Pause, 12), e("span", null, "Growth paused")]) : null,
+                i?.primeEligible ? e("span", { key: "e", class: "la-tag gold" }, [icon(Crown, 12), e("span", null, "Prime eligible")]) : null
+              ]) : null
             ]),
-            createBaseVNode("div", _hoisted_7$4, [
-              createBaseVNode("button", {
-                type: "button",
-                class: "btn btn-ghost !px-2 !py-1.5",
-                title: "Refresh",
-                onClick: load
-              }, [
-                createVNode(unref(RefreshCw), {
-                  class: normalizeClass(["h-3.5 w-3.5", { "animate-spin": loading2.value }])
-                }, null, 8, ["class"])
-              ]),
-              createBaseVNode("button", {
-                type: "button",
-                class: "btn btn-ghost !px-2 !py-1.5",
-                title: "Close (Esc)",
-                onClick: _cache2[0] || (_cache2[0] = ($event) => emit("close"))
-              }, [
-                createVNode(unref(X), { class: "h-3.5 w-3.5" })
-              ])
+            e("div", { class: "la-tools" }, [
+              e("button", { type: "button", class: "btn btn-ghost !px-2 !py-1.5", title: "Refresh", "aria-label": "Refresh", onClick: load }, [createVNode(unref(RefreshCw), { class: "h-3.5 w-3.5" + (loading2.value && !i ? " animate-spin" : "") })]),
+              e("button", { type: "button", class: "btn btn-ghost !px-2 !py-1.5", title: "Close (Esc)", "aria-label": "Close", onClick: () => emit("close") }, [createVNode(unref(X), { class: "h-3.5 w-3.5" })])
             ])
           ]),
-          createBaseVNode("div", _hoisted_8$3, [
-            createVNode(_sfc_main$h, {
-              self: __props.self,
-              compact: ""
-            }, null, 8, ["self"])
-          ]),
-          createBaseVNode("div", _hoisted_9$3, [
-            createBaseVNode("button", {
-              type: "button",
-              class: "qa",
-              disabled: !!busy.value || !!parkReason.value,
-              title: parkReason.value || "",
-              onClick: _cache2[1] || (_cache2[1] = ($event) => run("park"))
-            }, [
-              createVNode(unref(Archive), { class: "h-4 w-4" }),
-              _cache2[7] || (_cache2[7] = createBaseVNode("span", { class: "qa-label" }, "Park", -1)),
-              createBaseVNode("span", {
-                class: normalizeClass(["qa-hint", { "qa-why": parkReason.value && !busy.value }])
-              }, toDisplayString(busy.value === "park" ? parkRemaining.value > 0 ? `Stay still · ${parkRemaining.value}s` : "Parking…" : parkReason.value || (minPark.value > 0 ? `Save to inventory · ${Math.round(minPark.value * 100)}%+` : "Save to inventory")), 3)
-            ], 8, _hoisted_10$3),
-            createBaseVNode("button", {
-              type: "button",
-              class: "qa",
-              disabled: !!busy.value || !!pauseReason.value,
-              title: pauseReason.value || "",
-              onClick: _cache2[2] || (_cache2[2] = ($event) => run("pauseGrowth"))
-            }, [
-              paused.value ? (openBlock(), createBlock(unref(Play), {
-                key: 0,
-                class: "h-4 w-4"
-              })) : (openBlock(), createBlock(unref(Pause), {
-                key: 1,
-                class: "h-4 w-4"
-              })),
-              createBaseVNode("span", _hoisted_12$3, toDisplayString(paused.value ? "Resume growth" : "Pause growth"), 1),
-              createBaseVNode("span", {
-                class: normalizeClass(["qa-hint", { "qa-why": pauseReason.value && !busy.value }])
-              }, toDisplayString(busy.value === "pauseGrowth" ? "Working…" : pauseReason.value || (paused.value ? "Growth is paused" : `Freeze at ${Math.round(growth.value * 100)}%`)), 3)
-            ], 8, _hoisted_11$3),
-            createBaseVNode("button", {
-              type: "button",
-              class: "qa",
-              disabled: !!busy.value || !!bodyDropReason.value,
-              title: bodyDropReason.value || "",
-              onClick: _cache2[3] || (_cache2[3] = ($event) => run("bodyDrop"))
-            }, [
-              createVNode(unref(Bone$1), { class: "h-4 w-4" }),
-              _cache2[8] || (_cache2[8] = createBaseVNode("span", { class: "qa-label" }, "Body drop", -1)),
-              createBaseVNode("span", {
-                class: normalizeClass(["qa-hint", { "qa-why": bodyDropReason.value && !busy.value }])
-              }, toDisplayString(busy.value === "bodyDrop" ? "Spawning…" : bodyDropReason.value || "Spawn a corpse to eat"), 3)
-            ], 8, _hoisted_13$3),
-            createBaseVNode("button", {
-              type: "button",
-              class: "qa qa-amber",
-              disabled: !!busy.value || !!primeReason.value,
-              title: primeReason.value || "",
-              onClick: _cache2[4] || (_cache2[4] = ($event) => run("prime"))
-            }, [
-              createVNode(unref(Crown), { class: "h-4 w-4" }),
-              _cache2[9] || (_cache2[9] = createBaseVNode("span", { class: "qa-label" }, "Set prime", -1)),
-              createBaseVNode("span", {
-                class: normalizeClass(["qa-hint", { "qa-why": primeReason.value && !busy.value }])
-              }, toDisplayString(busy.value === "prime" ? "Working…" : primeReason.value || "Eligible now"), 3)
-            ], 8, _hoisted_14$3),
-            createBaseVNode("button", {
-              type: "button",
-              class: "qa qa-danger col-span-2",
-              disabled: !!busy.value || !!slayReason.value || slayConfirm.value && slayArmed.value > 0,
-              title: slayReason.value || "",
-              onClick: armSlay
-            }, [
-              createVNode(unref(Skull), { class: "h-4 w-4" }),
-              createBaseVNode("span", _hoisted_16$3, toDisplayString(slayConfirm.value ? slayArmed.value > 0 ? `Confirm slay in ${slayArmed.value}s` : "Confirm slay" : "Slay"), 1),
-              createBaseVNode("span", _hoisted_17$3, toDisplayString(busy.value === "slay" ? "Slaying…" : slayReason.value || "Kills your dinosaur instantly. Cannot be undone."), 1)
-            ], 8, _hoisted_15$3)
-          ]),
-          message.value ? (openBlock(), createElementBlock("div", {
-            key: 0,
-            class: normalizeClass(["mx-5 mb-5 border px-3 py-2 text-sm", message.value.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-red-500/30 bg-red-500/10 text-red-200"])
-          }, toDisplayString(message.value.text), 3)) : createCommentVNode("", true)
+          on ? e("div", { key: "facts", class: "la-facts" }, [
+            fact("Growth", pct(growth.value) + "%", paused.value ? "Paused" : growth.value >= 0.999 ? "Fully grown" : "Growing"),
+            fact("Age", age.value ? age.value.phase : "–", age.value ? age.value.time + " · " + age.value.hint : "Starts at 100% growth"),
+            fact("Entombs", a?.entombs == null ? "–" : String(a.entombs), a?.entombs == null ? "" : a.entombs >= 3 ? "All mutation slots open" : 3 - a.entombs + " more until all slots are open"),
+            fact("Prime", i?.primeMet == null ? "–" : i.primeMet + " of 10", i?.primeEligible ? "Eligible" : i?.primeMet == null ? "" : "Conditions met")
+          ]) : null,
+          e("div", { key: "vitals", style: { padding: "0 20px" } }, [createVNode(_sfc_main$h, { self: props.self, compact: "" }, null, 8, ["self"])]),
+          message.value ? e("div", { key: "message", class: "la-note" + (message.value.ok ? "" : " bad"), style: { marginTop: "12px", marginBottom: 0 }, role: "status" }, message.value.text) : null,
+          e("div", { key: "body", class: "la-body" }, [
+            e("div", { key: "h1", class: "la-head" }, "Growth and aging"),
+            row({ kind: "pauseGrowth", icon: paused.value ? Play : Pause, name: paused.value ? "Resume growth" : "Pause growth", text: paused.value ? "Your dinosaur grows again." : growth.value >= 0.999 ? "Already fully grown, there is nothing to stop." : "Stops the growth at " + pct(growth.value) + "%.", why: pauseReason.value, cost: paused.value ? 0 : PAUSE_GROWTH_COST, label: paused.value ? "Resume" : "Pause", working: "Asking the server…", confirm: paused.value ? null : "This costs " + money(PAUSE_GROWTH_COST) + ". Resuming is free." + short(PAUSE_GROWTH_COST) }),
+            row({ kind: "freezeAging", icon: frozen.value ? Play : Snowflake, cls: frozen.value ? "is-ice" : "", name: frozen.value ? "Resume aging" : "Freeze aging", text: frozen.value ? "Aging is frozen, also while parked." : "Stats stay where they are now, also while parked.", why: freezeReason.value, cost: frozen.value ? 0 : cost, label: frozen.value ? "Resume" : "Freeze", working: "Asking the server…", confirm: frozen.value ? "It ages again from here. Freezing again costs " + (cost ? money(cost) : "the full price") + "." : "This costs " + (cost ? money(cost) : "Clawcoins") + "." + (cost ? short(cost) : "") }),
+            autoBox(),
+            e("div", { key: "h2", class: "la-head" }, "Dinosaur"),
+            row({ kind: "park", icon: Archive, name: "Park", text: "Saves it to your inventory. Stay still for " + PARK_HOLD_SECONDS + " seconds.", why: parkReason.value, label: "Park", working: parkRemaining.value > 0 ? "Stay still, " + parkRemaining.value + "s" : "Parking…" }),
+            row({ kind: "prime", icon: Crown, name: "Set prime", text: "Marks all 10 prime conditions as met.", why: primeReason.value, label: "Set prime", working: "Asking the server…" }),
+            // Like on the site: only for carnivores, and only while the admins allow it.
+            bd && bd.featureEnabled && bd.isCarnivore ? row({ kind: "bodyDrop", icon: Bone$1, name: "Body drop", text: "Spawns a corpse to eat next to you.", why: bodyDropReason.value, label: "Request", working: "Spawning…" }) : null,
+            row({ kind: "slay", icon: Skull, cls: "is-danger", name: "Slay", text: "Kills your dinosaur instantly.", why: slayReason.value, label: "Slay", working: "Slaying…", confirm: "Your dinosaur dies and cannot be brought back." })
+          ])
         ])
-      ], 32);
+      ]);
     };
   }
 });
@@ -49254,9 +49235,8 @@ function ensureRenderer() {
 let _renderChain = Promise.resolve();
 function enqueueRender(job) {
   const run = _renderChain.then(job, job);
-  _renderChain = run.then(() => {
-  }, () => {
-  });
+  const pause = () => new Promise((r) => setTimeout(r, 40));
+  _renderChain = run.then(pause, pause);
   return run;
 }
 function cropToContent(glCanvas) {
@@ -49309,14 +49289,20 @@ async function renderSnapshot(opts) {
   }
 }
 const _inflight = /* @__PURE__ */ new Map();
-function getDinoSnapshot(dinosaurClass, skinData) {
+const _wanted = /* @__PURE__ */ new Map();
+function getDinoSnapshot(dinosaurClass, skinData, wanted = () => true) {
   const modelKey = resolveSkinModelKey(dinosaurClass);
   if (!modelKey) return Promise.resolve(null);
   const sig = skinCacheKey(modelKey, skinData);
   if (!sig) return Promise.resolve(null);
   const cacheKey = `${SNAPSHOT_VERSION}:${sig}`;
   const pending = _inflight.get(cacheKey);
-  if (pending) return pending;
+  if (pending) {
+    _wanted.get(cacheKey)?.push(wanted);
+    return pending;
+  }
+  const askers = [wanted];
+  _wanted.set(cacheKey, askers);
   const job = (async () => {
     const cached = await idbGet(cacheKey);
     if (cached) return cached;
@@ -49324,16 +49310,19 @@ function getDinoSnapshot(dinosaurClass, skinData) {
     const patternIndex = extractPatternIndex(skinData);
     const female = extractIsFemale(skinData);
     const dataUrl = await enqueueRender(
-      () => renderSnapshot({ modelKey, colors, patternIndex, female })
+      () => askers.some((f) => f()) ? renderSnapshot({ modelKey, colors, patternIndex, female }) : null
     );
-    await idbPut(cacheKey, dataUrl);
+    if (dataUrl) await idbPut(cacheKey, dataUrl);
     return dataUrl;
   })();
   _inflight.set(cacheKey, job);
-  void job.finally(() => _inflight.delete(cacheKey));
+  job.finally(() => {
+    _inflight.delete(cacheKey);
+    _wanted.delete(cacheKey);
+  }).catch(() => {
+  });
   return job;
 }
-const _hoisted_1$7 = { class: "relative h-full w-full" };
 const _hoisted_2$7 = ["src"];
 const _hoisted_3$7 = ["src"];
 const _hoisted_4$5 = {
@@ -49356,16 +49345,31 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
     const displayClass = (c) => (c || "").replace(/^BP_/, "").replace(/_C$/, "");
     const fallback = computed(() => assetUrl(`/images/dino/${displayClass(props.dinosaurClass)}.webp`));
     const renderable = computed(() => !!resolveSkinModelKey(props.dinosaurClass) && !isGlitchSkin(props.skinData));
+    const root = ref(null), seen = ref(false);
+    let watcher = null;
+    onMounted(() => {
+      watcher = new IntersectionObserver((l) => {
+        if (!l.some((e) => e.isIntersecting)) return;
+        watcher.disconnect();
+        seen.value = true;
+      }, { rootMargin: "120px" });
+      watcher.observe(root.value);
+    });
+    onBeforeUnmount(() => {
+      token++;
+      watcher?.disconnect();
+    });
     async function load() {
       const t = ++token;
       snapshot.value = null;
+      if (!seen.value) return;
       if (!renderable.value) {
         loading2.value = false;
         return;
       }
       loading2.value = true;
       try {
-        const url = await getDinoSnapshot(props.dinosaurClass, props.skinData);
+        const url = await getDinoSnapshot(props.dinosaurClass, props.skinData, () => t === token);
         if (t === token) snapshot.value = url;
       } catch (e) {
         console.warn("[SkinSnapshot] render failed:", props.dinosaurClass, e?.message || e);
@@ -49376,10 +49380,10 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
     }
     watch(() => {
       const key = resolveSkinModelKey(props.dinosaurClass);
-      return key ? skinCacheKey(key, props.skinData) : "";
+      return seen.value + (key ? skinCacheKey(key, props.skinData) : "");
     }, load, { immediate: true });
     return (_ctx2, _cache2) => {
-      return openBlock(), createElementBlock("div", _hoisted_1$7, [
+      return openBlock(), createElementBlock("div", { ref_key: "root", ref: root, class: "relative h-full w-full" }, [
         snapshot.value ? (openBlock(), createElementBlock("img", {
           key: 0,
           src: snapshot.value,
@@ -50663,6 +50667,18 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
     const RARITY = { common: "156, 163, 175", uncommon: "52, 211, 153", rare: "56, 189, 248", epic: "192, 132, 252", legendary: "251, 191, 36" };
     const rarityRgb = (r) => RARITY[r] || RARITY.common;
     const skinBoxImage = (box) => assetUrl(`/images/skins/${box || "skinbox"}.png`);
+    const lastClass = ref(localStorage.getItem("ccm.skinDino") || "");
+    watch(liveClass, (c) => {
+      if (!c || c === lastClass.value || !resolveSkinModelKey(c)) return;
+      lastClass.value = c;
+      localStorage.setItem("ccm.skinDino", c);
+    }, { immediate: true });
+    /** "" = no model, or a skin without usable colours: the picture of the box stays. */
+    function wearer(s) {
+      if (s.species) return s.species;
+      const c = liveClass.value || lastClass.value;
+      return resolveSkinModelKey(c) && extractSkinColors(s.skinPattern) && !isGlitchSkin(s.skinPattern) ? c : "";
+    }
     function skinBlock(s) {
       if (!props.self.online) return "Not in game";
       if (props.self.isDead) return "Respawn to apply";
@@ -50899,9 +50915,9 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                 class: "pointer-events-none absolute inset-0",
                 style: normalizeStyle({ background: `radial-gradient(ellipse at center, rgba(${rarityRgb(selectedSkin.value.skinRarity)}, 0.14), transparent 65%)` })
               }, null, 4),
-              selectedSkin.value.species ? (openBlock(), createBlock(_sfc_main$6, {
+              wearer(selectedSkin.value) ? (openBlock(), createBlock(_sfc_main$6, {
                 key: selectedSkin.value.id + skinGender.value,
-                "dinosaur-class": selectedSkin.value.species,
+                "dinosaur-class": wearer(selectedSkin.value),
                 "skin-data": { ...selectedSkin.value.skinPattern || {}, bIsFemale: skinGender.value === "female" },
                 class: "absolute inset-0"
               }, null, 8, ["dinosaur-class", "skin-data"])) : (openBlock(), createElementBlock("div", _hoisted_26, [
@@ -50912,7 +50928,7 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                   onError: _cache2[3] || (_cache2[3] = ($event) => $event.target.style.display = "none")
                 }, null, 40, _hoisted_27)
               ])),
-              selectedSkin.value.species ? (openBlock(), createElementBlock("div", _hoisted_28, "Drag to rotate · scroll to zoom")) : createCommentVNode("", true)
+              wearer(selectedSkin.value) ? (openBlock(), createElementBlock("div", _hoisted_28, "Shown on " + toDisplayString(unref(prettyDino)(wearer(selectedSkin.value))) + " · Drag to rotate · scroll to zoom", 1)) : createCommentVNode("", true)
             ], 4),
             createBaseVNode("div", _hoisted_29, [
               createBaseVNode("button", {
@@ -51107,9 +51123,9 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                             style: normalizeStyle({ color: `rgba(${rarityRgb(s.skinRarity)}, 0.06)` })
                           }, toDisplayString(s.skinRarity), 5)
                         ]),
-                        s.species ? (openBlock(), createBlock(_sfc_main$7, {
+                        wearer(s) ? (openBlock(), createBlock(_sfc_main$7, {
                           key: 0,
-                          "dinosaur-class": s.species,
+                          "dinosaur-class": wearer(s),
                           "skin-data": s.skinPattern,
                           class: "absolute inset-0 p-2 transition duration-300 group-hover:scale-[1.04]"
                         }, null, 8, ["dinosaur-class", "skin-data"])) : (openBlock(), createElementBlock("div", _hoisted_64, [
@@ -51194,10 +51210,10 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
 });
 const InventoryPanel = /* @__PURE__ */ _export_sfc(_sfc_main$5, [["__scopeId", "data-v-9bb15204"]]);
 const _hoisted_1$4 = {
-  class: "panel relative flex w-[860px] max-w-[94vw] flex-col animate-fade-in",
-  style: { "height": "82vh" }
+  class: "panel relative flex max-w-[94vw] flex-col animate-fade-in",
+  style: { "height": "82vh", "width": "960px" }
 };
-const _hoisted_2$4 = { class: "flex items-start justify-between gap-4 p-5 pb-3" };
+const _hoisted_2$4 = { class: "flex items-center justify-between gap-4 px-5 pt-4 pb-1" };
 const _hoisted_3$4 = { class: "flex min-h-0 flex-1 flex-col px-5 pb-4" };
 const _sfc_main$4 = /* @__PURE__ */ defineComponent({
   __name: "QuestPanel",
@@ -51213,9 +51229,7 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
           _cache2[3] || (_cache2[3] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           createBaseVNode("div", _hoisted_2$4, [
             _cache2[2] || (_cache2[2] = createBaseVNode("div", null, [
-              createBaseVNode("div", { class: "eyebrow" }, "Quest tracker"),
-              createBaseVNode("div", { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" }, "QUESTS"),
-              createBaseVNode("div", { class: "mt-0.5 text-xs text-white/40" }, "Tick what you want on screen, drag to reorder, claim finished quests. Same quests as dinoden.gg/quests.")
+              createBaseVNode("div", { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" }, "QUESTS")
             ], -1)),
             createBaseVNode("button", {
               type: "button",
@@ -52612,8 +52626,9 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
         }, null, 8, ["self", "allies", "show-allies", "show-group"])) : mode.value === "actions" ? (openBlock(), createBlock(QuickActions, {
           key: 2,
           self: unref(live).self,
+          cc: runtime.value.crates?.cc,
           onClose: closeMode
-        }, null, 8, ["self"])) : mode.value === "inventory" ? (openBlock(), createBlock(InventoryPanel, {
+        }, null, 8, ["self", "cc"])) : mode.value === "inventory" ? (openBlock(), createBlock(InventoryPanel, {
           key: 3,
           self: unref(live).self,
           cc: runtime.value.crates?.cc,

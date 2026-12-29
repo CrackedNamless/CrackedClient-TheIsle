@@ -6,7 +6,7 @@ fs.appendFileSync(D + "/out/main/index.js", `
 ;(async () => { const el = require("electron"), w = (ms) => new Promise((r) => setTimeout(r, ms)), say = (...a) => console.log("T>", ...a), ok = (c, m) => say(c ? "PASS" : "FAIL", m);
 try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS) throw new Error("not headless");
   let front = "game", through = true, log = [], stubborn = 0; const t0 = () => Date.now();
-  gameWindow.focusGame = () => { front = "game"; log.push(["game", t0()]); return true; }; gameWindow.forceForeground = () => { if (stubborn-- > 0) return false; front = "panel"; return true; };
+  let lies = 0; gameWindow.inFront = () => front === "game"; gameWindow.focusGame = () => { if (lies-- > 0) return true; front = "game"; log.push(["game", t0()]); return true; }; gameWindow.forceForeground = () => { if (stubborn-- > 0) return false; front = "panel"; return true; };
   overlayWin.focus = () => {}; overlayWin.blur = () => { front = "other"; }; overlayWin.setFocusable = (v) => { if (!v) front = "other"; }; /* as Electron does on Windows: it brings up the next window */ const real = overlayWin.setIgnoreMouseEvents.bind(overlayWin); overlayWin.setIgnoreMouseEvents = (v) => { through = v; real(v); };
   gameWindow.state = { found: true, foreground: true, bounds: { x: -1920, y: 0, width: 1920, height: 1080 } }; settings.patch("overlay", { enabled: true }); syncOverlay();
   const js = (c) => overlayWin.webContents.executeJavaScript(c), esc = "key:" + (UiohookKey.Escape ?? 1);
@@ -27,6 +27,11 @@ try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS
   hotkeys.lastMouseAt = 0; setOverlayMode("quests"); await w(300); const a = t0(); log = []; setOverlayMode("none"); await w(200); ok(his() && log[0][1] - a < 80, "closed with its key: back after " + (log[0][1] - a) + " ms");
   setOverlayMode("quests"); await w(200); mouse(true); setOverlayMode("none"); await w(50); setOverlayMode("inventory"); mouse(false); await w(900); ok(mine(), "another panel opened at once: stays here"); setOverlayMode("none"); await w(500);
   mouse(true); setOverlayMode("quests"); await w(100); setOverlayMode("none"); await w(2300); ok(his(), "a button that never comes up: given back after 2 s"); mouse(false);
+  hotkeys.lastMouseAt = 0; lies = 2; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(500); ok(his(), "Windows says yes but does not do it: tried again");
+  lies = 0; log = []; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(45); front = "other"; await w(400); ok(his(), "taken away right after closing: brought back");
+  setOverlayMode("quests"); await w(300); log = []; setOverlayMode("none"); await w(600); front = "other"; await w(700); ok(front === "other" && log.length === 1, "left the game later: not pulled back"); front = "game";
+  setOverlayMode("quests"); await w(300); log = []; setOverlayMode("none"); await w(45); hotkeys.pressed.add("key:" + UiohookKey.Alt); front = "other"; await w(700); ok(front === "other", "Alt+Tab right after closing: not pulled back"); hotkeys.pressed.delete("key:" + UiohookKey.Alt); front = "game";
+  lies = 1e9; let calls = 0; const fgm = gameWindow.focusGame; gameWindow.focusGame = () => { calls++; return fgm(); }; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(1200); ok(calls === 5, "gives up: " + calls + " tries"); gameWindow.focusGame = fgm; lies = 0; front = "game";
   stubborn = 3; setOverlayMode("quests"); ok(front === "game", "Windows leaves the game in front"); await w(700); ok(mine(), "taken back by itself"); setOverlayMode("none"); await w(500);
   stubborn = 1e9; let n = 0; const ff = gameWindow.forceForeground; gameWindow.forceForeground = (h) => { n++; return ff(h); }; setOverlayMode("quests"); await w(2500); ok(n <= 9, "does not fight for ever: " + n + " tries"); setOverlayMode("none"); await w(500); say("done");
 } catch (e) { say("FAIL", e.stack); } process.exit(0); })();`);

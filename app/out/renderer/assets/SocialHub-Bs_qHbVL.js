@@ -7979,6 +7979,15 @@ const UserMinus = createLucideIcon("user-minus", [
   ["circle", { cx: "9", cy: "7", r: "4", key: "nufk8" }],
   ["line", { x1: "22", x2: "16", y1: "11", y2: "11", key: "1shjgl" }]
 ]);
+const FavStar = createLucideIcon("star", [
+  ["path", { d: "M12 2.5l2.94 5.95 6.56.96-4.75 4.63 1.12 6.54L12 17.49l-5.87 3.09 1.12-6.54L2.5 9.41l6.56-.96z", key: "fav" }]
+]);
+const QmSliders = createLucideIcon("sliders", [
+  ["path", { d: "M3 6h10M19 6h2M3 12h2M11 12h10M3 18h8M17 18h4", key: "a" }],
+  ["circle", { cx: "16", cy: "6", r: "2.5", key: "b" }],
+  ["circle", { cx: "8", cy: "12", r: "2.5", key: "c" }],
+  ["circle", { cx: "14", cy: "18", r: "2.5", key: "d" }]
+]);
 const UserPlus = createLucideIcon("user-plus", [
   ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", key: "1yyitq" }],
   ["circle", { cx: "9", cy: "7", r: "4", key: "nufk8" }],
@@ -8071,7 +8080,10 @@ const DEFAULT_SETTINGS = {
     startMinimized: false,
     closeToTray: true,
     rainAuto: false,
-    shareGroupStats: true
+    shareGroupStats: true,
+    autoFreeze: false,
+    autoFreezeFrom: 3,
+    autoFreezeMax: null
   },
   voice: {
     autoConnect: true,
@@ -9313,6 +9325,9 @@ function useSocial() {
           }
           break;
         }
+        case "client:notice":
+          notify({ kind: "info", title: ev.title, body: ev.body }, 12e3);
+          break;
         case "friend:changed":
           if (ev.reason.startsWith("hotkey:")) {
             const [, what, ...rest] = ev.reason.split(":");
@@ -9545,7 +9560,7 @@ function objectiveProgress(o, progress) {
   const raw = Math.max(0, Number(progress?.[objectiveKey(o)] ?? 0));
   const current = Math.min(raw, target);
   const hours = isMinutes(o) && target >= 120;
-  const fmt = (n) => hours ? `${Math.round(n / 60 * 10) / 10}h` : `${Math.round(n * 100) / 100}`;
+  const fmt = (n) => o.type === "spend_currency" ? Math.floor(n / 100).toLocaleString(void 0, { useGrouping: "always" }) : hours ? `${Math.round(n / 60 * 10) / 10}h` : `${Math.round(n * 100) / 100}`;
   return {
     label: objectiveLabel(o),
     current,
@@ -9836,11 +9851,10 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
     }
     function move(q, dir) {
       ensureManual();
-      const ids = t.value.questIds;
-      const i = ids.indexOf(q.id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+      const ids = t.value.questIds, seen = active.value.filter(isTracked).map((x) => x.id), to = seen[seen.indexOf(q.id) + dir];
+      if (to === void 0 || !ids.includes(q.id)) return;
+      ids.splice(ids.indexOf(q.id), 1);
+      ids.splice(ids.indexOf(to) + (dir > 0 ? 1 : 0), 0, q.id);
       t.value.sort = "manual";
     }
     const dragId = /* @__PURE__ */ ref(null);
@@ -9931,363 +9945,103 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
       return [...state2.achievements].sort((a, b) => rank(a) - rank(b) || achievementCompletion(b) - achievementCompletion(a));
     });
     const unlockedCount = computed(() => state2.achievements.filter((a) => a.unlocked).length);
-    const rewardText = (r) => r.type === "xp" ? r.amount + " XP" : (r.amount / 100).toLocaleString() + (r.type === "ambershards" ? " AS" : r.type === "pumpkins" ? " PK" : " CC");
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1$4, [
-        createBaseVNode("div", _hoisted_2$4, [
-          createBaseVNode("div", _hoisted_3$4, [
-            _cache[9] || (_cache[9] = createBaseVNode("span", null, [
-              createBaseVNode("span", { class: "block text-sm font-semibold text-white/85" }, "Show in tracker"),
-              createBaseVNode("span", { class: "block text-xs text-white/35" }, "Categories the in-game tracker may display.")
-            ], -1)),
-            createBaseVNode("div", _hoisted_4$4, [
-              (openBlock(), createElementBlock(Fragment, null, renderList(CATEGORIES, (c) => {
-                return createBaseVNode("button", {
-                  key: c.key,
-                  type: "button",
-                  class: normalizeClass(["chip", { "chip-on": t.value.show[c.key] }]),
-                  title: (t.value.show[c.key] ? "Hide " : "Show ") + c.label.toLowerCase() + " in the tracker",
-                  onClick: ($event) => t.value.show[c.key] = !t.value.show[c.key]
-                }, [
-                  t.value.show[c.key] ? (openBlock(), createBlock(unref(Check), {
-                    key: 0,
-                    class: "h-3 w-3"
-                  })) : (openBlock(), createBlock(unref(EyeOff), {
-                    key: 1,
-                    class: "h-3 w-3"
-                  })),
-                  createTextVNode(" " + toDisplayString(c.label) + " ", 1),
-                  createBaseVNode("span", _hoisted_6$4, toDisplayString(countFor(c.key)), 1)
-                ], 10, _hoisted_5$4);
-              }), 64))
-            ])
-          ]),
-          createBaseVNode("div", _hoisted_7$4, [
-            createVNode(_sfc_main$6, {
-              modelValue: t.value.enabled,
-              "onUpdate:modelValue": _cache[0] || (_cache[0] = ($event) => t.value.enabled = $event),
-              label: "Show tracker in game"
-            }, null, 8, ["modelValue"]),
-            createVNode(_sfc_main$6, {
-              modelValue: t.value.trackAll,
-              "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => t.value.trackAll = $event),
-              label: "Track everything",
-              hint: "Off: only what you tick below."
-            }, null, 8, ["modelValue"]),
-            createVNode(_sfc_main$6, {
-              modelValue: t.value.showCompleted,
-              "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => t.value.showCompleted = $event),
-              label: "Keep completed until claimed"
-            }, null, 8, ["modelValue"]),
-            createVNode(_sfc_main$6, {
-              modelValue: t.value.compact,
-              "onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => t.value.compact = $event),
-              label: "Compact rows",
-              hint: "Hide progress bars."
-            }, null, 8, ["modelValue"]),
-            createBaseVNode("div", _hoisted_8$4, [
-              _cache[11] || (_cache[11] = createBaseVNode("span", { class: "text-sm font-semibold text-white/85" }, "Order", -1)),
-              withDirectives(createBaseVNode("select", {
-                "onUpdate:modelValue": _cache[4] || (_cache[4] = ($event) => t.value.sort = $event),
-                class: "field !w-auto !py-1 text-sm"
-              }, [..._cache[10] || (_cache[10] = [
-                createBaseVNode("option", { value: "manual" }, "My order", -1),
-                createBaseVNode("option", { value: "progress" }, "Most progress first", -1),
-                createBaseVNode("option", { value: "expiry" }, "Expiring soonest", -1),
-                createBaseVNode("option", { value: "rarity" }, "Rarity", -1)
-              ])], 512), [
-                [vModelSelect, t.value.sort]
-              ])
-            ]),
-            createBaseVNode("div", _hoisted_9$4, [
-              _cache[12] || (_cache[12] = createBaseVNode("span", { class: "text-sm font-semibold text-white/85" }, "Max shown", -1)),
-              createBaseVNode("div", _hoisted_10$4, [
-                withDirectives(createBaseVNode("input", {
-                  "onUpdate:modelValue": _cache[5] || (_cache[5] = ($event) => t.value.maxVisible = $event),
-                  type: "range",
-                  min: "1",
-                  max: "12",
-                  class: "w-28 accent-emerald-400",
-                  style: normalizeStyle({ "--fill": (t.value.maxVisible - 1) / 11 * 100 + "%" })
-                }, null, 4), [
-                  [
-                    vModelText,
-                    t.value.maxVisible,
-                    void 0,
-                    { number: true }
-                  ]
-                ]),
-                createBaseVNode("span", _hoisted_11$3, toDisplayString(t.value.maxVisible), 1)
-              ])
-            ]),
-            _cache[13] || (_cache[13] = createBaseVNode("div", { class: "py-2 text-xs text-white/40 sm:col-span-2" }, "Size: drag the violet corner of the tracker in the overlay's arrange mode (wider = bigger text, taller = more quests). Quests come first, achievements fill the remaining slots.", -1))
-          ])
-        ]),
-        createBaseVNode("div", _hoisted_12$3, [
-          createBaseVNode("span", _hoisted_13$3, [
-            createBaseVNode("span", _hoisted_14$3, [
-              createBaseVNode("button", {
-                type: "button",
-                class: normalizeClass(["tab", { "tab-on": view.value === "all" }]),
-                onClick: _cache[6] || (_cache[6] = ($event) => view.value = "all")
-              }, "All", 2),
-              (openBlock(), createElementBlock(Fragment, null, renderList(CATEGORIES, (c) => {
-                return createBaseVNode("button", {
-                  key: c.key,
-                  type: "button",
-                  class: normalizeClass(["tab", { "tab-on": view.value === c.key }]),
-                  onClick: ($event) => view.value = c.key
-                }, toDisplayString(c.label), 11, _hoisted_15$2);
-              }), 64))
-            ]),
-            createBaseVNode("span", null, toDisplayString(unref(state2).quests.filter((q) => q.status !== "claimed").length) + " active · " + toDisplayString(unref(tracked).length) + " tracked", 1),
-            claimable.value ? (openBlock(), createElementBlock("span", _hoisted_16$2, toDisplayString(claimable.value) + " ready to claim", 1)) : createCommentVNode("", true),
-            claimable.value || claimAllAt.value ? (openBlock(), createElementBlock("button", {
-              key: "claim-all",
-              type: "button",
-              class: "btn !py-1 !px-2.5 text-[11px]",
-              disabled: claiming.value !== null,
-              onClick: claimAll
-            }, [
-              claimAllAt.value ? (openBlock(), createBlock(unref(RefreshCw), { key: 0, class: "h-3 w-3 animate-spin" })) : (openBlock(), createBlock(unref(Check), { key: 1, class: "h-3 w-3" })),
-              createTextVNode(" " + toDisplayString(claimAllAt.value ? "Claiming " + claimAllAt.value : "Claim all"), 1)
-            ], 8, ["disabled"])) : createCommentVNode("", true)
-          ]),
-          createBaseVNode("span", _hoisted_17$2, [
-            unref(state2).dailyResetsAt ? (openBlock(), createElementBlock("span", _hoisted_18$2, [
-              createVNode(unref(Clock), { class: "mr-0.5 inline h-3 w-3 align-[-2px]" }),
-              createTextVNode("Daily " + toDisplayString(unref(formatCountdown)(unref(state2).dailyResetsAt, now.value)), 1)
-            ])) : createCommentVNode("", true),
-            unref(state2).weeklyResetsAt ? (openBlock(), createElementBlock("span", _hoisted_19$2, "Weekly " + toDisplayString(unref(formatCountdown)(unref(state2).weeklyResetsAt, now.value)), 1)) : createCommentVNode("", true),
-            createBaseVNode("button", {
-              type: "button",
-              class: "btn btn-ghost !px-2 !py-1",
-              onClick: _cache[7] || (_cache[7] = //@ts-ignore
-              (...args) => unref(refresh2) && unref(refresh2)(...args))
-            }, [
-              createVNode(unref(RefreshCw), {
-                class: normalizeClass(["h-3 w-3", { "animate-spin": unref(state2).loading }])
-              }, null, 8, ["class"])
-            ])
-          ])
-        ]),
-        unref(state2).error ? (openBlock(), createElementBlock("div", _hoisted_20$2, toDisplayString(unref(state2).error), 1)) : createCommentVNode("", true),
-        message.value ? (openBlock(), createElementBlock("div", {
-          key: 1,
-          class: normalizeClass(["mb-2 border px-3 py-2 text-sm", message.value.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-red-500/30 bg-red-500/10 text-red-200"])
-        }, toDisplayString(message.value.text), 3)) : createCommentVNode("", true),
-        createBaseVNode("div", _hoisted_21$2, [
-          showQuests.value ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-            !ordered.value.length && !unref(state2).loading ? (openBlock(), createElementBlock("div", _hoisted_22$2, toDisplayString(view.value === "all" ? "No quests right now." : "No " + view.value + " quests right now."), 1)) : createCommentVNode("", true),
-            (openBlock(true), createElementBlock(Fragment, null, renderList(ordered.value, (q) => {
-              return openBlock(), createElementBlock("div", {
-                key: q.id,
-                class: normalizeClass(["qrow", { "qrow-tracked": isTracked(q), "qrow-done": q.status === "completed", "qrow-claimed": q.status === "claimed", "qrow-off": !t.value.show[unref(questCategory)(q)] }]),
-                draggable: isTracked(q) && q.status !== "claimed",
-                onDragstart: ($event) => onDragStart(q),
-                onDragover: _cache[8] || (_cache[8] = withModifiers(() => {
-                }, ["prevent"])),
-                onDrop: ($event) => onDrop(q)
-              }, [
-                createBaseVNode("div", _hoisted_24$2, [
-                  createVNode(unref(GripVertical), {
-                    class: normalizeClass(["mt-1 h-4 w-4 shrink-0 cursor-grab text-white/20", { "opacity-0": !isTracked(q) || q.status === "claimed" }])
-                  }, null, 8, ["class"]),
-                  createBaseVNode("button", {
-                    type: "button",
-                    class: normalizeClass(["track", { "track-on": isTracked(q) }]),
-                    title: isTracked(q) ? "Untrack" : "Track",
-                    disabled: q.status === "claimed",
-                    onClick: ($event) => toggleTrack(q)
-                  }, [
-                    isTracked(q) ? (openBlock(), createBlock(unref(Eye), {
-                      key: 0,
-                      class: "h-3.5 w-3.5"
-                    })) : (openBlock(), createBlock(unref(EyeOff), {
-                      key: 1,
-                      class: "h-3.5 w-3.5"
-                    }))
-                  ], 10, _hoisted_25$2),
-                  createBaseVNode("div", _hoisted_26$2, [
-                    createBaseVNode("div", _hoisted_27$2, [
-                      createBaseVNode("span", {
-                        class: "h-1.5 w-1.5 shrink-0 rounded-full",
-                        style: normalizeStyle({ background: unref(rarityColor)(q.template.rarity) })
-                      }, null, 4),
-                      createBaseVNode("span", _hoisted_28$2, toDisplayString(q.template.name), 1),
-                      createBaseVNode("span", {
-                        class: "text-[9px] font-bold uppercase tracking-wider",
-                        style: normalizeStyle({ color: unref(rarityColor)(q.template.rarity) })
-                      }, toDisplayString(q.template.rarity), 5),
-                      createBaseVNode("span", _hoisted_29$1, toDisplayString(unref(questCategory)(q)), 1),
-                      !t.value.show[unref(questCategory)(q)] ? (openBlock(), createElementBlock("span", _hoisted_30$1, "hidden in tracker")) : createCommentVNode("", true),
-                      q.cycleEndsAt ? (openBlock(), createElementBlock("span", _hoisted_31$1, toDisplayString(unref(formatCountdown)(q.cycleEndsAt, now.value)), 1)) : (openBlock(), createElementBlock("span", _hoisted_32$1, toDisplayString(Math.round(unref(questCompletion)(q) * 100)) + "%", 1))
-                    ]),
-                    createBaseVNode("p", _hoisted_33$1, toDisplayString(q.template.description), 1),
-                    createBaseVNode("div", _hoisted_34$1, [
-                      (openBlock(true), createElementBlock(Fragment, null, renderList(q.template.objectives, (o, i) => {
-                        return openBlock(), createElementBlock("div", {
-                          key: i,
-                          class: "text-[11px]"
-                        }, [
-                          createBaseVNode("div", _hoisted_35$1, [
-                            createBaseVNode("span", {
-                              class: normalizeClass(["truncate", unref(objectiveProgress)(o, q.progress).done ? "text-white/35 line-through" : "text-white/70"])
-                            }, toDisplayString(unref(objectiveProgress)(o, q.progress).label), 3),
-                            createBaseVNode("span", {
-                              class: normalizeClass(["shrink-0 font-mono text-[10px] tabular-nums", unref(objectiveProgress)(o, q.progress).done ? "text-emerald-300" : "text-white/45"])
-                            }, toDisplayString(unref(objectiveProgress)(o, q.progress).text), 3)
-                          ]),
-                          createBaseVNode("div", _hoisted_36$1, [
-                            createBaseVNode("div", {
-                              class: normalizeClass(["h-full", unref(objectiveProgress)(o, q.progress).done ? "bg-emerald-400" : "bg-gradient-to-r from-emerald-500/70 to-emerald-300"]),
-                              style: normalizeStyle({ width: `${unref(objectiveProgress)(o, q.progress).pct}%` })
-                            }, null, 6)
-                          ])
-                        ]);
-                      }), 128))
-                    ]),
-                    createBaseVNode("div", _hoisted_37$1, [
-                      (openBlock(true), createElementBlock(Fragment, null, renderList(q.template.rewards || [], (r, i) => {
-                        return openBlock(), createElementBlock("span", {
-                          key: i,
-                          class: "border border-white/10 bg-white/[0.03] px-1.5 py-0.5"
-                        }, [
-                          createVNode(unref(Gift), { class: "mr-0.5 inline h-2.5 w-2.5 align-[-1px]" }),
-                          createTextVNode(toDisplayString(rewardText(r)), 1)
-                        ]);
-                      }), 128))
-                    ])
-                  ]),
-                  createBaseVNode("div", _hoisted_38$1, [
-                    q.status === "completed" ? (openBlock(), createElementBlock("button", {
-                      key: 0,
-                      type: "button",
-                      class: "btn !py-1 !px-2.5 text-[11px]",
-                      disabled: claiming.value !== null,
-                      onClick: ($event) => claim(q)
-                    }, [
-                      claiming.value === q.id ? (openBlock(), createBlock(unref(RefreshCw), {
-                        key: 0,
-                        class: "h-3 w-3 animate-spin"
-                      })) : (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                        createVNode(unref(Check), { class: "h-3 w-3" }),
-                        _cache[14] || (_cache[14] = createTextVNode(" Claim", -1))
-                      ], 64))
-                    ], 8, _hoisted_39$1)) : q.status === "claimed" ? (openBlock(), createElementBlock("span", _hoisted_40, "Claimed")) : createCommentVNode("", true),
-                    isTracked(q) && q.status !== "claimed" ? (openBlock(), createElementBlock("div", _hoisted_41, [
-                      createBaseVNode("button", {
-                        type: "button",
-                        class: "btn btn-ghost !px-1 !py-0.5",
-                        title: "Move up",
-                        onClick: ($event) => move(q, -1)
-                      }, [
-                        createVNode(unref(ChevronUp), { class: "h-3 w-3" })
-                      ], 8, _hoisted_42),
-                      createBaseVNode("button", {
-                        type: "button",
-                        class: "btn btn-ghost !px-1 !py-0.5",
-                        title: "Move down",
-                        onClick: ($event) => move(q, 1)
-                      }, [
-                        createVNode(unref(ChevronDown), { class: "h-3 w-3" })
-                      ], 8, _hoisted_43)
-                    ])) : createCommentVNode("", true)
-                  ])
-                ])
-              ], 42, _hoisted_23$2);
-            }), 128))
-          ], 64)) : createCommentVNode("", true),
-          showAchievements.value ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-            view.value === "all" && unref(state2).achievements.length ? (openBlock(), createElementBlock("div", _hoisted_44, [
-              createVNode(unref(Trophy), { class: "h-3 w-3" }),
-              _cache[15] || (_cache[15] = createTextVNode(" Achievements ", -1)),
-              createBaseVNode("span", _hoisted_45, toDisplayString(unlockedCount.value) + "/" + toDisplayString(unref(state2).achievements.length) + " unlocked · only in-progress ones with live objectives can be tracked", 1)
-            ])) : createCommentVNode("", true),
-            !unref(state2).achievements.length && !unref(state2).loading ? (openBlock(), createElementBlock("div", _hoisted_46, "No achievements right now.")) : createCommentVNode("", true),
-            (openBlock(true), createElementBlock(Fragment, null, renderList(orderedAchievements.value, (a) => {
-              return openBlock(), createElementBlock("div", {
-                key: "a" + a.id,
-                class: normalizeClass(["qrow arow", { "qrow-tracked": isAchTracked(a), "arow-unlocked": a.unlocked, "qrow-claimed": isHiddenAch(a), "qrow-off": !t.value.show.achievements && unref(isTrackableAchievement)(a) }])
-              }, [
-                createBaseVNode("div", _hoisted_47, [
-                  createBaseVNode("button", {
-                    type: "button",
-                    class: normalizeClass(["track", { "track-on": isAchTracked(a) }]),
-                    title: !unref(isTrackableAchievement)(a) ? a.unlocked ? "Already unlocked" : "No live progress for this achievement" : isAchTracked(a) ? "Untrack" : "Track",
-                    disabled: !unref(isTrackableAchievement)(a),
-                    onClick: ($event) => toggleAchTrack(a)
-                  }, [
-                    isAchTracked(a) ? (openBlock(), createBlock(unref(Eye), {
-                      key: 0,
-                      class: "h-3.5 w-3.5"
-                    })) : (openBlock(), createBlock(unref(EyeOff), {
-                      key: 1,
-                      class: "h-3.5 w-3.5"
-                    }))
-                  ], 10, _hoisted_48),
-                  createBaseVNode("div", _hoisted_49, [
-                    createBaseVNode("div", _hoisted_50, [
-                      createVNode(unref(Trophy), {
-                        class: "h-3 w-3 shrink-0",
-                        style: normalizeStyle({ color: unref(rarityColor)(a.rarity) })
-                      }, null, 8, ["style"]),
-                      createBaseVNode("span", _hoisted_51, toDisplayString(a.name), 1),
-                      createBaseVNode("span", {
-                        class: "text-[9px] font-bold uppercase tracking-wider",
-                        style: normalizeStyle({ color: unref(rarityColor)(a.rarity) })
-                      }, toDisplayString(a.rarity), 5),
-                      a.unlocked ? (openBlock(), createElementBlock("span", _hoisted_52, [
-                        createVNode(unref(Check), { class: "h-3 w-3" }),
-                        _cache[16] || (_cache[16] = createTextVNode(" Unlocked", -1))
-                      ])) : isHiddenAch(a) ? (openBlock(), createElementBlock("span", _hoisted_53, [
-                        createVNode(unref(Lock), { class: "h-3 w-3" }),
-                        _cache[17] || (_cache[17] = createTextVNode(" Hidden", -1))
-                      ])) : !t.value.show.achievements ? (openBlock(), createElementBlock("span", _hoisted_54, "hidden in tracker")) : createCommentVNode("", true),
-                      !a.unlocked && a.objectives.length ? (openBlock(), createElementBlock("span", _hoisted_55, toDisplayString(Math.round(unref(achievementCompletion)(a) * 100)) + "%", 1)) : createCommentVNode("", true)
-                    ]),
-                    createBaseVNode("p", _hoisted_56, toDisplayString(a.description), 1),
-                    !a.unlocked && a.objectives.length ? (openBlock(), createElementBlock("div", _hoisted_57, [
-                      (openBlock(true), createElementBlock(Fragment, null, renderList(a.objectives, (o, i) => {
-                        return openBlock(), createElementBlock("div", {
-                          key: i,
-                          class: "text-[11px]"
-                        }, [
-                          createBaseVNode("div", _hoisted_58, [
-                            createBaseVNode("span", {
-                              class: normalizeClass(["truncate", unref(objectiveProgress)(o, a.progress).done ? "text-white/35 line-through" : "text-white/70"])
-                            }, toDisplayString(unref(objectiveProgress)(o, a.progress).label), 3),
-                            createBaseVNode("span", {
-                              class: normalizeClass(["shrink-0 font-mono text-[10px] tabular-nums", unref(objectiveProgress)(o, a.progress).done ? "text-amber-300" : "text-white/45"])
-                            }, toDisplayString(unref(objectiveProgress)(o, a.progress).text), 3)
-                          ]),
-                          createBaseVNode("div", _hoisted_59, [
-                            createBaseVNode("div", {
-                              class: normalizeClass(["h-full", unref(objectiveProgress)(o, a.progress).done ? "bg-amber-400" : "bg-gradient-to-r from-amber-500/70 to-amber-300"]),
-                              style: normalizeStyle({ width: `${unref(objectiveProgress)(o, a.progress).pct}%` })
-                            }, null, 6)
-                          ])
-                        ]);
-                      }), 128))
-                    ])) : createCommentVNode("", true),
-                    createBaseVNode("div", _hoisted_60, [
-                      (openBlock(true), createElementBlock(Fragment, null, renderList(a.rewards || [], (r, i) => {
-                        return openBlock(), createElementBlock("span", {
-                          key: i,
-                          class: "border border-white/10 bg-white/[0.03] px-1.5 py-0.5"
-                        }, [
-                          createVNode(unref(Gift), { class: "mr-0.5 inline h-2.5 w-2.5 align-[-1px]" }),
-                          createTextVNode(toDisplayString(rewardText(r)), 1)
-                        ]);
-                      }), 128)),
-                      a.unlockedAt ? (openBlock(), createElementBlock("span", _hoisted_61, "unlocked " + toDisplayString(new Date(a.unlockedAt).toLocaleDateString()), 1)) : createCommentVNode("", true)
-                    ])
-                  ])
-                ])
-              ], 2);
-            }), 128))
-          ], 64)) : createCommentVNode("", true)
+    const rewardText = (r) => r.type === "xp" ? r.amount.toLocaleString(void 0, { useGrouping: "always" }) + " XP" : (r.amount / 100).toLocaleString(void 0, { useGrouping: "always" }) + (r.type === "ambershards" ? " AS" : r.type === "pumpkins" ? " PK" : " CC");
+    const ready = computed(() => ordered.value.filter((q) => q.status === "completed")), past = computed(() => ordered.value.filter((q) => q.status === "claimed"));
+    const active = computed(() => ordered.value.filter((q) => q.status !== "completed" && q.status !== "claimed"));
+    const setOpen = /* @__PURE__ */ ref(false), over = /* @__PURE__ */ ref(null);
+    const sumText = (list) => {
+      const sums = /* @__PURE__ */ new Map();
+      for (const q of list) for (const r of q.template.rewards || []) sums.set(r.type, (sums.get(r.type) || 0) + (Number(r.amount) || 0));
+      return [...sums].map(([type, amount]) => rewardText({ type, amount })).join(", ");
+    };
+    const e = createBaseVNode, icon = (i, size = 15) => createVNode(i, { size, "aria-hidden": "true" });
+    const eye = (on, can, title, run) => e("button", { type: "button", class: "qm-eye", "aria-pressed": on, disabled: !can, title, "aria-label": title, onClick: run }, [icon(on ? Eye : EyeOff, 17)]);
+    const pay = (list) => e("div", { class: "qm-pay" }, (list || []).map((r, i) => e("span", { key: i }, rewardText(r))));
+    const goals = (list, progress) => e("div", { class: "qm-goals" }, (list || []).map((o, i) => {
+      const p = objectiveProgress(o, progress);
+      return e("div", { key: i, class: "qm-goal" + (p.done ? " is-done" : "") }, [e("span", { title: p.label }, p.label), e("span", null, p.text), e("div", { class: "qm-track" }, [e("i", { style: { width: p.pct + "%" } })])]);
+    }));
+    const meta = (rarity, parts) => e("div", { class: "qm-meta" }, [rarity ? e("b", { key: "r", style: { color: rarityColor(rarity) } }, rarity) : null, ...parts.filter(Boolean).map((p, i) => typeof p === "string" ? e("span", { key: i }, p) : p)]);
+    const name = (n) => e("div", { class: "qm-name", title: n }, n);
+    const CATEGORY = { daily: "Daily", weekly: "Weekly", permanent: "Permanent" };
+    const left = (q) => {
+      if (!q.cycleEndsAt || q.status === "claimed") return null;
+      const text = formatCountdown(q.cycleEndsAt, now.value), soon = new Date(q.cycleEndsAt).getTime() - now.value < 36e5;
+      return e("span", { key: "left", class: soon ? "soon" : "" }, text === "resetting" ? text : text + " left");
+    };
+    const questRow = (q) => {
+      const on = isTracked(q), done = q.status === "completed", old = q.status === "claimed", c = questCategory(q), drag = on && !done && !old;
+      const about = meta(q.template.rarity, [CATEGORY[c], left(q), on && !old && !t.value.show[c] ? "Hidden in the tracker" : null]);
+      return e("div", {
+        key: q.id,
+        class: "qm-row" + (done ? " is-ready" : old ? " is-past" : "") + (over.value === q.id && dragId.value !== null && dragId.value !== q.id ? " is-over" : "") + (dragId.value === q.id ? " is-drag" : ""),
+        draggable: drag,
+        onDragstart: () => onDragStart(q),
+        onDragend: () => { dragId.value = over.value = null; },
+        onDragover: (ev) => { if (drag) { ev.preventDefault(); over.value = q.id; } },
+        onDrop: () => { onDrop(q); over.value = null; }
+      }, [
+        old ? e("span", { key: "eye" }) : eye(on, true, on ? "Remove from the tracker" : "Show in the tracker", () => toggleTrack(q)),
+        e("div", { key: "about", style: { minWidth: 0 } }, old ? [name(q.template.name)] : [name(q.template.name), e("p", { class: "qm-text", title: q.template.description }, q.template.description || ""), about]),
+        old ? null : goals(q.template.objectives, q.progress),
+        pay(q.template.rewards),
+        e("div", { key: "end", class: "qm-end" }, done ? [e("button", { type: "button", class: "qm-go", disabled: claiming.value !== null, onClick: () => claim(q) }, claiming.value === q.id ? "Claiming" : "Claim")] : old ? "Claimed" : [
+          drag ? e("div", { key: "move", class: "qm-move" }, [
+            e("button", { type: "button", title: "Move up", "aria-label": "Move up", onClick: () => move(q, -1) }, [icon(ChevronUp, 17)]),
+            e("button", { type: "button", title: "Move down", "aria-label": "Move down", onClick: () => move(q, 1) }, [icon(ChevronDown, 17)])
+          ]) : null,
+          e("span", { key: "pct", class: "qm-pct" }, Math.floor(questCompletion(q) * 100) + "%")
         ])
+      ]);
+    };
+    const achRow = (x) => {
+      const can = isTrackableAchievement(x), on = isAchTracked(x), old = x.unlocked || isHiddenAch(x);
+      return e("div", { key: "a" + x.id, class: "qm-row" + (old ? " is-past" : "") }, [
+        old ? e("span", { key: "eye" }) : eye(on, can, !can ? "No live progress for this achievement" : on ? "Remove from the tracker" : "Show in the tracker", () => toggleAchTrack(x)),
+        e("div", { key: "about", style: { minWidth: 0 } }, [
+          name(isHiddenAch(x) && x.name === "???" ? "Hidden achievement" : x.name),
+          old ? null : e("p", { key: "text", class: "qm-text", title: x.description }, x.description || ""),
+          old ? null : meta(x.rarity, [on && !t.value.show.achievements ? "Hidden in the tracker" : null])
+        ]),
+        old ? null : goals(x.objectives, x.progress),
+        pay(x.rewards),
+        e("div", { key: "end", class: "qm-end" }, x.unlocked ? x.unlockedAt ? new Date(x.unlockedAt).toLocaleDateString() : "Unlocked" : isHiddenAch(x) ? "Locked" : [e("span", { key: "pct", class: "qm-pct" }, Math.floor(achievementCompletion(x) * 100) + "%")])
+      ]);
+    };
+    const head = (key, title, note, more) => e("div", { key: "head-" + key, class: "qm-head" }, [e("span", null, title), note ? e("small", { key: "note" }, note) : null, more || null]);
+    const toggle = (key, label, hint) => createVNode(_sfc_main$6, { key, modelValue: t.value[key], "onUpdate:modelValue": (v) => t.value[key] = v, label, hint });
+    const trackerSettings = () => e("div", { key: "set", class: "qm-set" }, [
+      e("div", { key: "show", class: "qm-line wide" }, [e("span", null, "Show in the tracker"), e("div", { class: "qm-pick" }, CATEGORIES.map((c) => e("button", { key: c.key, type: "button", class: "qm-chip", "aria-pressed": !!t.value.show[c.key], onClick: () => t.value.show[c.key] = !t.value.show[c.key] }, [icon(t.value.show[c.key] ? Check : EyeOff, 13), e("span", null, c.label)])))]),
+      toggle("enabled", "Show tracker in game"),
+      toggle("trackAll", "Track everything", "Off: only the quests with an open eye."),
+      toggle("showCompleted", "Keep finished quests until claimed"),
+      toggle("compact", "Compact rows", "Without progress bars."),
+      e("label", { key: "sort", class: "qm-line" }, [e("span", null, "Order"), e("select", { class: "field", value: t.value.sort, onChange: (ev) => t.value.sort = ev.target.value }, [["manual", "My order"], ["progress", "Most progress first"], ["expiry", "Expiring soonest"], ["rarity", "Rarity"]].map(([v, l]) => e("option", { key: v, value: v, selected: t.value.sort === v }, l)))]),
+      e("label", { key: "max", class: "qm-line" }, [e("span", null, "Quests on screen"), e("span", { style: { display: "flex", alignItems: "center" } }, [e("input", { type: "range", min: 1, max: 12, value: t.value.maxVisible, style: { "--fill": (t.value.maxVisible - 1) / 11 * 100 + "%" }, onInput: (ev) => t.value.maxVisible = Number(ev.target.value) }), e("output", null, String(t.value.maxVisible))])]),
+      e("p", { key: "hint", class: "qm-hint wide" }, "To change the size of the tracker, drag its violet corner while you arrange the overlay.")
+    ]);
+    const tabs = [{ key: "all", label: "All" }, ...CATEGORIES];
+    return () => {
+      const s = state2, first = s.loading && !s.loadedAt, list = [];
+      if (showQuests.value) {
+        if (ready.value.length) list.push(head("ready", "Ready to claim", sumText(ready.value), e("button", { key: "all", type: "button", class: "qm-go", disabled: claiming.value !== null, onClick: claimAll }, claimAllAt.value ? "Claiming " + claimAllAt.value : "Claim all")), ...ready.value.map(questRow));
+        if (active.value.length) list.push(head("active", "In progress", view.value === "all" ? "" : { daily: s.dailyResetsAt, weekly: s.weeklyResetsAt }[view.value] ? "New quests in " + formatCountdown(view.value === "daily" ? s.dailyResetsAt : s.weeklyResetsAt, now.value) : ""), ...active.value.map(questRow));
+      }
+      if (showAchievements.value && s.achievements.length) list.push(head("ach", "Achievements", unlockedCount.value + " of " + s.achievements.length + " unlocked"), ...orderedAchievements.value.map(achRow));
+      if (showQuests.value && past.value.length) list.push(head("past", "Claimed", String(past.value.length)), ...past.value.map(questRow));
+      if (!list.length && !s.error) list.push(e("div", { key: "empty", class: "qm-empty" }, first ? "Loading quests…" : view.value === "all" ? "No quests right now." : view.value === "achievements" ? "No achievements right now." : "No " + view.value + " quests right now."));
+      return e("div", { class: "qm" }, [
+        e("div", { key: "bar", class: "qm-bar" }, [
+          e("div", { class: "qm-tabs", role: "tablist" }, tabs.map((c) => e("button", { key: c.key, type: "button", role: "tab", class: "qm-tab", "aria-selected": view.value === c.key, onClick: () => view.value = c.key }, [c.label, e("span", { key: "n" }, String(c.key === "all" ? s.quests.filter((q) => q.status !== "claimed").length : countFor(c.key)))]))),
+          e("div", { class: "qm-tools" }, [
+            e("button", { type: "button", class: "qm-tool", "aria-expanded": setOpen.value, onClick: () => setOpen.value = !setOpen.value }, [icon(QmSliders), e("span", null, "Tracker")]),
+            e("button", { type: "button", class: "qm-tool", title: "Refresh", "aria-label": "Refresh", disabled: s.loading, onClick: () => void refresh2() }, [createVNode(RefreshCw, { size: 15, class: s.loading ? "animate-spin" : "" })])
+          ])
+        ]),
+        setOpen.value ? trackerSettings() : null,
+        s.error ? e("div", { key: "error", class: "qm-note bad", role: "alert" }, "The quests could not be loaded: " + s.error) : null,
+        message.value ? e("div", { key: "message", class: "qm-note" + (message.value.ok ? "" : " bad"), role: "status" }, message.value.text) : null,
+        e("div", { key: "list", class: "qm-list" }, list)
       ]);
     };
   }
@@ -11180,11 +10934,25 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
     onBeforeUnmount(() => {
       if (searchTimer) clearTimeout(searchTimer);
     });
-    const groups = computed(() => ({
-      inGame: state2.friends.filter((f) => f.status === "in_game"),
-      online: state2.friends.filter((f) => f.status === "online"),
-      offline: state2.friends.filter((f) => f.status === "offline")
-    }));
+    const favSettings = useSettings();
+    const favIds = computed(() => new Set(favSettings.s.general.favFriends || []));
+    const isFav = (f) => favIds.value.has(f.id);
+    function setFav(f, on) {
+      // Before the settings are read nothing can be saved.
+      if (!favSettings.ready) return;
+      const rest = (favSettings.s.general.favFriends || []).filter((id) => id !== f.id);
+      favSettings.s.general.favFriends = on ? [...rest, f.id] : rest;
+    }
+    const FAV_ORDER = { in_game: 0, online: 1 };
+    const groups = computed(() => {
+      const others = state2.friends.filter((f) => !isFav(f));
+      return {
+        favourites: state2.friends.filter(isFav).sort((a, b) => (FAV_ORDER[a.status] ?? 2) - (FAV_ORDER[b.status] ?? 2) || (a.username || "").localeCompare(b.username || "")),
+        inGame: others.filter((f) => f.status === "in_game"),
+        online: others.filter((f) => f.status === "online"),
+        offline: others.filter((f) => f.status === "offline")
+      };
+    });
     async function run(key, p2, reload = true) {
       busy.value = key;
       try {
@@ -11218,7 +10986,9 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
         return;
       }
       confirmKey.value = null;
-      void run(`rm${f.id}`, window.crackedClient.social.removeFriend(f.friendshipId));
+      void run(`rm${f.id}`, window.crackedClient.social.removeFriend(f.friendshipId)).then(() => {
+        if (isFav(f) && !state2.friends.some((x) => x.id === f.id)) setFav(f, false);
+      });
     }
     const accept = (id) => run(`acc${id}`, window.crackedClient.social.acceptRequest(id));
     const decline = (id) => run(`dec${id}`, window.crackedClient.social.declineRequest(id));
@@ -11386,11 +11156,11 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
           ])) : createCommentVNode("", true),
           (openBlock(true), createElementBlock(Fragment, null, renderList(groups.value, (list, key) => {
             return openBlock(), createElementBlock(Fragment, { key }, [
-              list.length ? (openBlock(), createElementBlock("div", _hoisted_24$1, toDisplayString(key === "inGame" ? "In game" : key === "online" ? "On the website" : "Offline"), 1)) : createCommentVNode("", true),
+              list.length ? (openBlock(), createElementBlock("div", _hoisted_24$1, toDisplayString(key === "favourites" ? "★ Favourites" : key === "inGame" ? "In game" : key === "online" ? "On the website" : "Offline"), 1)) : createCommentVNode("", true),
               (openBlock(true), createElementBlock(Fragment, null, renderList(list, (f) => {
                 return openBlock(), createElementBlock("div", {
                   key: f.id,
-                  class: normalizeClass(["friend", { "opacity-60": f.status === "offline" }])
+                  class: normalizeClass(["friend", { "opacity-60": f.status === "offline" && !isFav(f) }])
                 }, [
                   createBaseVNode("div", _hoisted_25$1, [
                     f.avatar ? (openBlock(), createElementBlock("img", {
@@ -11429,6 +11199,15 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
                     ])) : createCommentVNode("", true)
                   ]),
                   createBaseVNode("div", _hoisted_34, [
+                    createBaseVNode("button", {
+                      type: "button",
+                      class: "btn btn-ghost !px-1.5 !py-1",
+                      title: isFav(f) ? "Remove from favourites" : "Add to favourites",
+                      "aria-pressed": isFav(f),
+                      onClick: ($event) => setFav(f, !isFav(f))
+                    }, [
+                      createVNode(unref(FavStar), { class: "h-3.5 w-3.5", style: normalizeStyle(isFav(f) ? { color: "#fbbf24", fill: "#fbbf24" } : {}) }, null, 8, ["style"])
+                    ], 8, ["title", "aria-pressed", "onClick"]),
                     createBaseVNode("button", {
                       type: "button",
                       class: "btn btn-ghost !px-1.5 !py-1",

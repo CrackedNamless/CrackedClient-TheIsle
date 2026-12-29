@@ -6334,7 +6334,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
         createBaseVNode("div", _hoisted_2$2, [
           _cache[0] || (_cache[0] = createBaseVNode("div", { class: "eyebrow" }, "In-game tracker", -1)),
           _cache[1] || (_cache[1] = createBaseVNode("h1", { class: "panel-title mt-1 text-3xl" }, "Quests", -1)),
-          createBaseVNode("p", _hoisted_3$2, "Same quests as dinoden.gg/quests. Tick what the in-game tracker shows, reorder by dragging, and claim rewards. In game: " + toDisplayString(unref(st).s.hotkeys.quests?.label ?? "no key set") + ".", 1)
+          createBaseVNode("p", _hoisted_3$2, "The eye shows a quest in the in-game tracker; drag quests to change their order. In game: " + toDisplayString(unref(st).s.hotkeys.quests?.label ?? "no key set") + ".", 1)
         ]),
         createVNode(QuestManager)
       ]);

@@ -18,7 +18,11 @@ const DEFAULT_SETTINGS = {
     startMinimized: false,
     closeToTray: true,
     rainAuto: false,
-    shareGroupStats: true
+    shareGroupStats: true,
+    favFriends: [],
+    autoFreeze: false,
+    autoFreezeFrom: 3,
+    autoFreezeMax: null
   },
   voice: {
     autoConnect: true,
@@ -731,6 +735,10 @@ class GameWindowTracker extends node_events.EventEmitter {
   focusGame() {
     if (!this.hwnd) return false;
     return this.forceForeground(fns.koffi.address(this.hwnd));
+  }
+  inFront() {
+    const fg = this.hwnd && fns.GetForegroundWindow();
+    return !!fg && Number(fns.koffi.address(fg)) === Number(fns.koffi.address(this.hwnd));
   }
   /** Native window handles of our own windows (so focusing the overlay counts as "game foreground"). */
   registerOwnWindow(handleBuffer) {
@@ -2730,6 +2738,7 @@ class DenStats {
     try {
       const d = await auth.apiFetch("/me/live-dino");
       if (!live.self.online || !d?.online) return;
+      agingOf(d);
       if (!this.since) this.since = Date.now();
       this.asked++;
       const old = JSON.stringify(this.values());
@@ -3893,14 +3902,16 @@ const ACTION_PATHS = {
   prime: "prime",
   slay: "slay",
   bodyDrop: "body-drop",
-  pauseGrowth: "pause-growth"
+  pauseGrowth: "pause-growth",
+  freezeAging: "freeze-aging"
 };
 const ACTION_VERBS = {
   park: "parked",
   prime: "set to prime",
   slay: "slain",
   bodyDrop: "body drop spawned",
-  pauseGrowth: "growth toggled"
+  pauseGrowth: "growth toggled",
+  freezeAging: "aging toggled"
 };
 let featureCache = null;
 async function features() {
@@ -3918,6 +3929,131 @@ async function features() {
   return map;
 }
 const flag = (m, key) => m.has(key) ? m.get(key) : true;
+const INHERITED = ["ParentMutationSlot1", "ParentMutationSlot2", "ParentMutationSlot3", "ParentMutationSlot4", ...["A", "B"].flatMap((s) => [1, 2, 3, 4].map((i) => `ElderMutationSlot${i}${s}`))];
+const inherited = (d) => INHERITED.map((k) => {
+  const v = d.mutationData?.[k];
+  return typeof v === "string" && v.trim() && v !== "None" ? v : "";
+});
+/** Fully grown, as the site counts it. */
+const GROWN = 0.999;
+let agingLogged = false;
+/** Age and entombs of the dinosaur being played. Each entomb hands on one group of four mutations (three groups at most): this gives the number when the server does not say it. */
+function agingOf(d) {
+  const said = d.elderReplicationStacks ?? d.elderStacks, list = inherited(d);
+  const entombs = said != null && Number.isFinite(Number(said)) ? Number(said) : d.mutationData ? [0, 4, 8].filter((i) => list.slice(i, i + 4).some(Boolean)).length : null;
+  if (!agingLogged) {
+    agingLogged = true;
+    console.log(`[Dino] fields: ${Object.keys(d).join(", ")} | entombs ${entombs} (${said != null ? "from the server" : "from the mutations"}), growth ${d.growth}, frozen ${d.agingFrozen}, cost ${d.freezeAgingCost}`);
+  }
+  return { grown: (d.growth ?? 0) >= GROWN, frozen: !!d.agingFrozen, minutes: Math.max(0, Number(d.ageAfterFullGrowthMinutes) || 0), alpha: Math.max(0, Math.min(1, Number(d.agingAlpha) || 0)), cost: Number(d.freezeAgingCost) > 0 ? Number(d.freezeAgingCost) : null, entombs };
+}
+/** One life of one dinosaur: another one after every entomb. */
+const lifeKey = (d, entombs) => require("node:crypto").createHash("sha1").update([d.uniqueId || d.dinoClass, entombs, ...inherited(d)].join("|")).digest("hex").slice(0, 16);
+/** Freezes the aging at 100% growth of the last entomb. It costs Clawcoins: once per life, never above the price seen when it was switched on, never again after resuming by hand. */
+class AutoFreeze {
+  key = null;
+  on = null;
+  busy = false;
+  nextAt = 0;
+  error = "";
+  tries = 0;
+  triedKey = null;
+  done = null;
+  file = () => path.join(electron.app.getPath("userData"), "auto-freeze.json");
+  start() {
+    setInterval(() => void this.tick(), 5e3);
+  }
+  list() {
+    if (!this.done) {
+      try {
+        const l = JSON.parse(fs.readFileSync(this.file(), "utf8"));
+        this.done = Array.isArray(l) ? l.filter((x) => typeof x === "string") : [];
+      } catch {
+        this.done = [];
+      }
+    }
+    return this.done;
+  }
+  write(l) {
+    this.done = l.slice(-200);
+    try {
+      fs.writeFileSync(this.file(), JSON.stringify(this.done));
+    } catch (e) {
+      console.error("[Auto freeze]", e.message);
+    }
+  }
+  handled(key = this.key) {
+    this.error = "";
+    if (key && !this.list().includes(key)) this.write([...this.list(), key]);
+  }
+  state() {
+    return { done: !!this.key && this.list().includes(this.key), error: this.error };
+  }
+  tell(title, body) {
+    console.log(`[Auto freeze] ${title}: ${body}`);
+    sendAll("social:event", { type: "client:notice", title, body });
+  }
+  async tick() {
+    const g = settings.get().general, self = live.self;
+    if (g.autoFreeze !== this.on) {
+      // Switched on again: the life that was left alone counts again.
+      if (this.on === false && g.autoFreeze && this.key) this.write(this.list().filter((k) => k !== this.key));
+      this.on = g.autoFreeze;
+      this.error = "";
+      this.tries = this.nextAt = 0;
+    }
+    if (!g.autoFreeze || this.busy || Date.now() < this.nextAt) return;
+    if (!self.online || self.isDead || !(self.growth >= GROWN)) return;
+    this.busy = true;
+    this.nextAt = Date.now() + 6e4;
+    try {
+      const d = await auth.apiFetch("/me/live-dino");
+      if (!d?.online || d.isDead || !((d.growth ?? 0) >= GROWN)) {
+        this.nextAt = Date.now() + 1e4;
+        return;
+      }
+      const a = agingOf(d), key = this.key = lifeKey(d, a.entombs);
+      if (a.frozen) return this.handled(key);
+      if (this.list().includes(key)) return;
+      if (g.autoFreezeFrom > 0 && !(a.entombs >= g.autoFreezeFrom)) return;
+      if (this.triedKey !== key) {
+        this.triedKey = key;
+        this.tries = 0;
+        this.error = "";
+      }
+      if (this.tries >= 5) return;
+      if (!flag(await features(), "liveDino.freezeAging")) {
+        this.error = "Freezing is switched off on the server";
+        return;
+      }
+      if (a.cost === null) {
+        this.error = "The server gives no price";
+        return;
+      }
+      if (g.autoFreezeMax != null && a.cost > g.autoFreezeMax) {
+        const text = `The price is now ${a.cost.toLocaleString("en-US")} CC, it was ${g.autoFreezeMax.toLocaleString("en-US")}. Switch it off and on to accept.`;
+        if (this.error !== text) this.tell("Aging not frozen", text);
+        this.error = text;
+        return;
+      }
+      // Switched off while the server was answering.
+      if (!settings.get().general.autoFreeze) return;
+      const r = await runDinoAction("freezeAging", { freeze: true });
+      if (r.ok) {
+        this.handled(key);
+        this.tell("Aging frozen", `100% growth reached${a.entombs ? ` after entomb ${a.entombs}` : ""}. Cost ${a.cost.toLocaleString("en-US")} CC.`);
+        return;
+      }
+      if (++this.tries === 1 || this.tries === 5) this.tell("Aging not frozen", this.tries === 5 ? `${r.message}. Tried 5 times, stopped.` : `${r.message}. Trying again.`);
+      this.error = r.message;
+    } catch (e) {
+      this.nextAt = Date.now() + 15e3;
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+const autoFreeze = new AutoFreeze();
 async function getDinoInfo() {
   const [dino, slots, flags] = await Promise.all([
     auth.apiFetch("/me/live-dino"),
@@ -3925,7 +4061,12 @@ async function getDinoInfo() {
     features()
   ]);
   if (!dino?.online) return { online: false };
+  const age = agingOf(dino), met = Object.entries(dino.primeData || {}).filter(([k, v]) => /^bPrimeCondition\d+$/.test(k) && v).length;
+  if (!dino.isDead) autoFreeze.key = lifeKey(dino, age.entombs);
   return {
+    aging: age,
+    auto: autoFreeze.state(),
+    primeMet: dino.primeData ? met : null,
     online: true,
     serverName: dino.serverName,
     dinoClass: dino.dinoClass,
@@ -3942,7 +4083,8 @@ async function getDinoInfo() {
     features: {
       setPrime: flag(flags, "liveDino.setPrime"),
       bodyDrop: flag(flags, "liveDino.bodyDrop"),
-      pauseGrowth: flag(flags, "liveDino.pauseGrowth")
+      pauseGrowth: flag(flags, "liveDino.pauseGrowth"),
+      freezeAging: flag(flags, "liveDino.freezeAging")
     }
   };
 }
@@ -3955,7 +4097,8 @@ async function runDinoAction(kind, opts = {}) {
     const res = await fetch(`${base}${path2}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(kind === "pauseGrowth" ? { pause: opts.pause } : {})
+      body: JSON.stringify(kind === "pauseGrowth" ? { pause: opts.pause } : kind === "freezeAging" ? { freeze: opts.freeze === true } : {}),
+      signal: AbortSignal.timeout(3e4)
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
@@ -3963,7 +4106,9 @@ async function runDinoAction(kind, opts = {}) {
       return { ok: false, message: "Session expired" };
     }
     if (!res.ok) return { ok: false, message: data?.error || `Request failed (${res.status})` };
-    const verb = kind === "pauseGrowth" ? opts.pause ? "growth paused" : "growth resumed" : ACTION_VERBS[kind];
+    if (kind === "freezeAging") autoFreeze.handled();
+    if (kind === "freezeAging" || kind === "pauseGrowth") denSite.refreshSoon();
+    const verb = kind === "freezeAging" ? opts.freeze === true ? "aging frozen" : "aging resumed" : kind === "pauseGrowth" ? opts.pause ? "growth paused" : "growth resumed" : ACTION_VERBS[kind];
     return {
       ok: true,
       message: kind === "bodyDrop" ? `Spawned ${data?.corpseClass || "corpse"} on ${data?.serverName || "server"}` : `Dinosaur ${verb} on ${data?.serverName || "server"}`,
@@ -4126,6 +4271,8 @@ async function listInventorySkins(opts) {
   params.set("page", String(opts.page || 1));
   params.set("limit", String(opts.limit || 60));
   const data = await auth.apiFetch(`/me/inventory/skins?${params.toString()}`);
+  const free = (data.items || []).filter((s) => !s.species);
+  console.log(`[Inventory] skins: ${(data.items || []).length}, for all dinosaurs ${free.length}, of these with colours ${free.filter((s) => s.skinPattern && typeof s.skinPattern === "object" && Object.keys(s.skinPattern).some((k) => /Color$/.test(k))).length}`);
   return {
     items: (data.items || []).map((s) => ({
       id: s.id,
@@ -4574,6 +4721,7 @@ const SHIELD_TRIES = 8;
 /** Between the panels and the game. */
 const shield = {
   timer: null,
+  settling: null,
   tries: 0,
   /** A panel was opened. */
   open() {
@@ -4607,9 +4755,23 @@ const shield = {
     overlayWin.setIgnoreMouseEvents(true);
     // This brings up whatever window is next, so the game has to come after it: otherwise it loses the focus and the overlay hides.
     overlayWin.setFocusable(false);
-    if (!gameWindow.focusGame()) setTimeout(() => {
-      if (overlayMode === "none" && !this.timer) gameWindow.focusGame();
-    }, 100);
+    gameWindow.focusGame();
+    this.settle();
+  },
+  /** Windows does not always do it at the first try: looks until the game stays in front. */
+  settle() {
+    clearInterval(this.settling);
+    let ticks = 0, good = 0, tries = 0;
+    const away = [UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta, UiohookKey.MetaRight].filter((c) => c !== void 0).map((c) => "key:" + c);
+    this.settling = setInterval(() => {
+      const front = gameWindow.inFront();
+      good = front ? good + 1 : 0;
+      // Alt+Tab or the Windows key: the user wants to leave the game.
+      if (good >= 3 || ++ticks > 12 || overlayMode !== "none" || this.timer || away.some((k) => hotkeys.pressed.has(k))) return clearInterval(this.settling);
+      if (front || tries >= 4) return;
+      if (!tries++) console.log("[Overlay] the game was not in front after a panel, once more");
+      gameWindow.focusGame();
+    }, 50);
   }
 };
 function focusPanel() {
@@ -4704,6 +4866,7 @@ function wireEvents() {
   });
   live.on("connection", (c) => sendAll("live:connection", c));
   denStats.start();
+  autoFreeze.start();
   live.on("self", () => sendAll("live:self", selfPayload()));
   localPosition.on("change", () => sendAll("live:self", selfPayload()));
   localPosition.on("server", denLink);

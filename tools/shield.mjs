@@ -6,12 +6,18 @@ const rep = (a, b) => { const c = t.split(a).length - 1; if (c !== 1) throw new 
 rep("    const emitEv = (e) => {\n", "    const emitEv = (e) => {\n      if (e.type === \"mouse\") this.lastMouseAt = Date.now();\n");
 rep("  lastKeyAt = 0;\n  /** Renderer reports", "  lastKeyAt = 0;\n  lastMouseAt = 0;\n  /** Renderer reports");
 rep("    const foreground = fgAddr === gameAddr || this.overlayHwnds.has(fgAddr);\n", "    const foreground = fgAddr === gameAddr || this.overlayHwnds.has(fgAddr);\n    shield.watch(fgAddr === gameAddr);\n");
+rep("  /** Native window handles of our own windows", `  inFront() {
+    const fg = this.hwnd && fns.GetForegroundWindow();
+    return !!fg && Number(fns.koffi.address(fg)) === Number(fns.koffi.address(this.hwnd));
+  }
+  /** Native window handles of our own windows`);
 rep("function setOverlayMode(mode) {\n", String.raw`const SHIELD_QUIET_MS = 300;
 const SHIELD_MAX_MS = 2e3;
 const SHIELD_TRIES = 8;
 /** Between the panels and the game. */
 const shield = {
   timer: null,
+  settling: null,
   tries: 0,
   /** A panel was opened. */
   open() {
@@ -45,9 +51,23 @@ const shield = {
     overlayWin.setIgnoreMouseEvents(true);
     // This brings up whatever window is next, so the game has to come after it: otherwise it loses the focus and the overlay hides.
     overlayWin.setFocusable(false);
-    if (!gameWindow.focusGame()) setTimeout(() => {
-      if (overlayMode === "none" && !this.timer) gameWindow.focusGame();
-    }, 100);
+    gameWindow.focusGame();
+    this.settle();
+  },
+  /** Windows does not always do it at the first try: looks until the game stays in front. */
+  settle() {
+    clearInterval(this.settling);
+    let ticks = 0, good = 0, tries = 0;
+    const away = [UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta, UiohookKey.MetaRight].filter((c) => c !== void 0).map((c) => "key:" + c);
+    this.settling = setInterval(() => {
+      const front = gameWindow.inFront();
+      good = front ? good + 1 : 0;
+      // Alt+Tab or the Windows key: the user wants to leave the game.
+      if (good >= 3 || ++ticks > 12 || overlayMode !== "none" || this.timer || away.some((k) => hotkeys.pressed.has(k))) return clearInterval(this.settling);
+      if (front || tries >= 4) return;
+      if (!tries++) console.log("[Overlay] the game was not in front after a panel, once more");
+      gameWindow.focusGame();
+    }, 50);
   }
 };
 function focusPanel() {
