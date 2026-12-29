@@ -12,6 +12,8 @@ if ((check.match(/syntax ok/g) || []).length !== 6 || !check.includes("self upda
 run(process.execPath, ["tools/package.mjs", "src", `dl/electron-v${ELECTRON}-win32-x64.zip`, "stage"]);
 fs.rmSync("tmp/prof", { recursive: true, force: true });
 if ((out("bash", ["tools/boot.sh"], { stdio: ["ignore", "pipe", "ignore"] }).match(/^errors: none/gm) || []).length !== 2) throw new Error("the start check failed, see tools/boot.sh");
+// The mods folder is always published empty.
+fs.mkdirSync("stage/mods", { recursive: true }); if (fs.readdirSync("stage/mods").length) throw new Error("stage/mods is not empty");
 run(process.execPath, ["tools/dist.mjs", "stage", version, ELECTRON, "dist", KEY]);
 // Always the same name: releases/latest/download/CrackedClient-TheIsle-Setup.exe is the newest one, and it downloads the newest client.
 run(process.execPath, ["tools/installer.mjs", "dist/CrackedClient-TheIsle-Setup.exe"]);

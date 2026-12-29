@@ -8783,7 +8783,6 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
           ctx.save();
           ctx.translate(sx, sy);
           ctx.globalAlpha = a.isDead ? 0.4 : 1;
-          if (glow && !a.isDead) groupGlow(ctx, clamped ? 15 : 20);
           if (clamped) {
             ctx.rotate(Math.atan2(ry, rx) + Math.PI / 2);
             ctx.beginPath();
@@ -8814,7 +8813,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
               ctx.fill();
               ctx.restore();
             }
-            if (props.showNames && a.name) {
+            if (props.showNames && a.name && !glow) {
               const name = a.name.length > 14 ? a.name.slice(0, 13) + "…" : a.name;
               ctx.lineWidth = 3;
               ctx.strokeStyle = "rgba(0,0,0,0.75)";
@@ -8822,7 +8821,6 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
               ctx.fillStyle = "#fff";
               ctx.fillText(name, 0, -10);
             }
-            if (a.stats && !a.isDead) drawMateStats(ctx, a.stats, props.showNames && a.name ? -22 : -11, true);
           }
           ctx.restore();
         };

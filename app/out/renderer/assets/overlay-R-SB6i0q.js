@@ -52636,4 +52636,12 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
 });
 window.__ddSkin = { getDinoSnapshot, siteAssetUrl, buildDinoFromSkin, THREE, GLTFLoader, DRACOLoader };
 createApp(_sfc_main).mount("#app");
+void window.crackedClient.app.info().then(({ version }) => {
+  const el = document.createElement("cc-version");
+  // Set on the element itself with !important: stronger than any style sheet. Below the widgets, which start 24 px higher.
+  el.style.cssText = Object.entries({ all: "initial", display: "block", position: "fixed", right: "8px", bottom: "5px", "z-index": "2147483647", "pointer-events": "none", "white-space": "nowrap", font: "600 12px/14px Rajdhani, sans-serif", color: "rgba(255,255,255,.75)", "text-shadow": "0 0 3px #000, 0 1px 2px #000", opacity: "1", visibility: "visible", transform: "none", filter: "none", "clip-path": "none" }).map(([k, v]) => k + ":" + v + "!important").join(";");
+  // Closed: nothing from the page's styles reaches the text.
+  el.attachShadow({ mode: "closed" }).textContent = "CrackedClient-TheIsle v" + version;
+  document.body.append(el);
+});
 installTypingGuard();
