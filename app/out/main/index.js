@@ -793,6 +793,7 @@ class GameWindowTracker extends node_events.EventEmitter {
     const fgAddr = fg ? Number(fns.koffi.address(fg)) : 0;
     const gameAddr = Number(fns.koffi.address(this.hwnd));
     const foreground = fgAddr === gameAddr || this.overlayHwnds.has(fgAddr);
+    shield.watch(fgAddr === gameAddr);
     const physical = { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top };
     const dip = electron.screen.screenToDipRect(null, physical);
     this.update({ found: true, foreground, bounds: { x: Math.round(dip.x), y: Math.round(dip.y), width: Math.round(dip.width), height: Math.round(dip.height) } });
@@ -3221,6 +3222,7 @@ class Hotkeys extends node_events.EventEmitter {
   // in-game chat toggled open with Enter
   recentTyping = [];
   lastKeyAt = 0;
+  lastMouseAt = 0;
   /** Renderer reports focus entering / leaving a text field. */
   setTypingFocus(v) {
     this.typingFocus = v;
@@ -3265,6 +3267,7 @@ class Hotkeys extends node_events.EventEmitter {
   start() {
     if (this.started || !ensureNative()) return;
     const emitEv = (e) => {
+      if (e.type === "mouse") this.lastMouseAt = Date.now();
       const id = `${e.type}:${e.code}`;
       if (e.down) {
         if (this.pressed.has(id)) return;
@@ -4557,13 +4560,60 @@ function syncOverlay() {
     console.log("[Overlay] show", g.bounds);
     overlayWin.showInactive();
     overlayWin.setAlwaysOnTop(true, "screen-saver");
-    if (overlayMode === "none") overlayWin.setIgnoreMouseEvents(true);
+    if (overlayMode === "none" && !shield.timer) overlayWin.setIgnoreMouseEvents(true);
   } else if (!shouldShow && overlayWin.isVisible()) {
     console.log(`[Overlay] hide enabled=${s.overlay.enabled} signedIn=${signedIn} found=${g.found} foreground=${g.foreground}`);
     if (overlayMode !== "none") setOverlayMode("none");
     overlayWin.hide();
   }
   sendAll("overlay:runtime", overlayRuntime());
+}
+const SHIELD_QUIET_MS = 300;
+const SHIELD_MAX_MS = 2e3;
+const SHIELD_TRIES = 8;
+/** Between the panels and the game. */
+const shield = {
+  timer: null,
+  tries: 0,
+  /** A panel was opened. */
+  open() {
+    clearInterval(this.timer);
+    this.timer = null;
+    this.tries = 0;
+  },
+  /** Windows sometimes leaves the game in front when a panel opens: the keys would go there. */
+  watch(gameInFront) {
+    if (overlayMode === "none" || !gameInFront) return void (this.tries = 0);
+    if (this.tries >= SHIELD_TRIES || !overlayWin || overlayWin.isDestroyed()) return;
+    if (!this.tries++) console.log("[Overlay] the game was still in front of a panel");
+    overlayWin.focus();
+    if (overlayHwnd !== null) gameWindow.forceForeground(overlayHwnd);
+    focusPanel();
+  },
+  /** A panel was closed: mouse and keyboard stay here until the click or key that closed it is over. */
+  close() {
+    clearInterval(this.timer);
+    const since = Date.now(), held = () => hotkeys.pressed.has("key:" + (UiohookKey.Escape ?? 1)) || [...hotkeys.pressed].some((k) => k.startsWith("mouse:"));
+    this.timer = setInterval(() => {
+      const now = Date.now();
+      if (now - since < SHIELD_MAX_MS && (held() || now - hotkeys.lastMouseAt < SHIELD_QUIET_MS)) return;
+      clearInterval(this.timer);
+      this.timer = null;
+      this.release();
+    }, 30);
+  },
+  release() {
+    if (overlayMode !== "none" || !overlayWin || overlayWin.isDestroyed()) return;
+    // Straight to the game: "blur" alone brings up whatever window is next.
+    if (!gameWindow.focusGame()) overlayWin.blur();
+    overlayWin.setIgnoreMouseEvents(true);
+    overlayWin.setFocusable(false);
+  }
+};
+function focusPanel() {
+  if (yellowtonesLive.map === "ready") yellowtonesLive.view.webContents.focus();
+  if (denSite.panel === "ready") denSite.view.webContents.focus();
+  if (denHub.panel === "ready") denHub.view.webContents.focus();
 }
 function setOverlayMode(mode) {
   if (!overlayWin || overlayWin.isDestroyed()) return;
@@ -4577,20 +4627,14 @@ function setOverlayMode(mode) {
   else denSite.closePanel();
   denHub.follow(mode);
   if (mode !== "none") {
+    shield.open();
     overlayWin.setFocusable(true);
     overlayWin.setIgnoreMouseEvents(false);
     if (!overlayWin.isVisible()) syncOverlay();
     overlayWin.focus();
     if (overlayHwnd !== null) gameWindow.forceForeground(overlayHwnd);
-    if (yellowtonesLive.map === "ready") yellowtonesLive.view.webContents.focus();
-    if (denSite.panel === "ready") denSite.view.webContents.focus();
-    if (denHub.panel === "ready") denHub.view.webContents.focus();
-  } else {
-    overlayWin.setIgnoreMouseEvents(true);
-    overlayWin.setFocusable(false);
-    overlayWin.blur();
-    gameWindow.focusGame();
-  }
+    focusPanel();
+  } else shield.close();
   syncOverlay();
 }
 function toggleOverlayMode(mode) {
