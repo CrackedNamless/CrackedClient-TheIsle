@@ -20,8 +20,9 @@ const DEFAULT_SETTINGS = {
     rainAuto: false,
     shareGroupStats: true,
     favFriends: [],
+    autoPrime: false,
+    questAutoClaim: false,
     autoFreeze: false,
-    autoFreezeFrom: 3,
     autoFreezeMax: null
   },
   voice: {
@@ -57,7 +58,6 @@ const DEFAULT_SETTINGS = {
     otherServers: true,
     showPrime: true,
     showGroupStats: true,
-    showNameBars: true,
     showWallet: true,
     showRain: true,
     yellowtonesLive: false,
@@ -75,7 +75,7 @@ const DEFAULT_SETTINGS = {
       "vital-thirst": { corner: "bottom-right", x: 24, y: 24 + VITAL_STEP },
       "vital-growth": { corner: "bottom-right", x: 24, y: 24 },
       server: { corner: "top-left", x: 24, y: 24 },
-      wallet: { corner: "top-left", x: 232, y: 24 },
+      wallet: { corner: "top-left", x: 392, y: 24 },
       // Below the default minimap (230 px + label bar).
       notifications: { corner: "top-right", x: 24, y: 320 },
       tracker: { corner: "top-left", x: 24, y: 64 },
@@ -162,11 +162,16 @@ function enforceLocked(s) {
 }
 const LAYOUTS_FILE = () => path.join(electron.app.getPath("userData"), "layouts.json");
 // Overlay settings that stay the same on every server; everything else belongs to the server's layout.
-const LAYOUT_SHARED = ["enabled", "otherServers", "yellowtonesLive", "yellowtonesLinked", "layoutKey", "layoutName"];
+const LAYOUT_SHARED = ["enabled", "otherServers", "yellowtonesLive", "yellowtonesLinked", "layoutKey", "layoutName", "minimapRotate"];
 const LAYOUT_SETTLE_MS = 2e4;
 const LAYOUT_MAX = 60;
 const pickLayout = (o) => structuredClone(Object.fromEntries(Object.entries(o).filter(([k]) => !LAYOUT_SHARED.includes(k)).sort(([a], [b]) => a < b ? -1 : 1)));
+const makeRoom = (o) => {
+  const w = o?.placements?.wallet;
+  if (w && w.corner === "top-left" && w.x === 232 && w.y === 24) w.x = 392;
+};
 const mergeLayout = (overlay, hotkeys2) => {
+  makeRoom(overlay);
   const m = mergeSettings({ overlay, hotkeys: structuredClone(hotkeys2) });
   return { overlay: m.overlay, hotkeys: m.hotkeys };
 };
@@ -259,6 +264,7 @@ class SettingsStore extends node_events.EventEmitter {
         });
         delete raw.overlay.placements.vitals;
       }
+      makeRoom(raw?.overlay);
       const pl = raw?.overlay?.placements;
       if (pl && pl.server === void 0 && pl.tracker && pl.tracker.corner === "top-left" && pl.tracker.x === 24 && pl.tracker.y === 24) {
         pl.tracker = { corner: "top-left", x: 24, y: 64 };
@@ -346,7 +352,7 @@ class SettingsStore extends node_events.EventEmitter {
   useLayout(key, name, adopt, adoptKeys) {
     const saved = this.layouts.all[key];
     const load = saved && !adopt;
-    const overlay = { ...this.current.overlay, ...load ? structuredClone(saved.overlay) : {}, layoutKey: key, layoutName: name };
+    const overlay = { ...this.current.overlay, ...load ? pickLayout(saved.overlay) : {}, layoutKey: key, layoutName: name };
     const hotkeys2 = saved?.hotkeys && !adoptKeys ? saved.hotkeys : this.current.hotkeys;
     this.current = { ...this.current, ...mergeLayout(overlay, hotkeys2) };
     this.layouts.put(key, name, this.current.overlay, this.current.hotkeys);
@@ -600,10 +606,14 @@ class LiveFeed extends node_events.EventEmitter {
       }
     });
     s.on("client:self", (data) => {
+      if (data && typeof data === "object") data.seenAt = Date.now();
+      livePace.add(data);
       this.self = data;
       this.emit("self", data);
     });
     s.on("client:allies", (data) => {
+      const seenAt = Date.now();
+      for (const m of [...data?.group || [], ...data?.allies || []]) if (m && typeof m === "object") m.seenAt = seenAt;
       this.allies = data;
       this.emit("allies", data);
     });
@@ -639,6 +649,21 @@ class LiveFeed extends node_events.EventEmitter {
     this.socket?.emit("client:refresh-clan");
   }
 }
+/** How often the server tells where a moving player is: one line in the log for every 100 messages. */
+const livePace = {
+  gaps: [],
+  was: null,
+  add(d) {
+    const p = d?.position, w = this.was, at = Date.now();
+    this.was = p ? { x: p.x, y: p.y, at } : null;
+    if (!p || !w || at - w.at > 1e4 || Math.hypot(p.x - w.x, p.y - w.y) < 50) return;
+    this.gaps.push(at - w.at);
+    if (this.gaps.length < 100) return;
+    const g = this.gaps.sort((a, b) => a - b);
+    console.log(`[Live] position while moving: every ${g[50]} ms, 9 in 10 within ${g[90]} ms`);
+    this.gaps = [];
+  }
+};
 const live = new LiveFeed();
 const POLL_MS = 200;
 const RESCAN_MS = 2e3;
@@ -652,17 +677,15 @@ function ensureNative$1() {
     const koffi = require("koffi");
     user32 = koffi.load("user32.dll");
     const RECT = koffi.struct("RECT", { left: "long", top: "long", right: "long", bottom: "long" });
-    koffi.struct("POINT", { x: "long", y: "long" });
     koffi.struct("RAWINPUTDEVICE", { page: "uint16", usage: "uint16", flags: "uint32", target: "uintptr_t" });
     fns = {
       FindWindowExW: user32.func("void* __stdcall FindWindowExW(void* parent, void* after, const char16_t* cls, const char16_t* title)"),
       GetWindowRect: user32.func("bool __stdcall GetWindowRect(void* hwnd, _Out_ RECT* rect)"),
       GetForegroundWindow: user32.func("void* __stdcall GetForegroundWindow()"),
       GetWindowThreadProcessId: user32.func("uint32 __stdcall GetWindowThreadProcessId(void* hwnd, _Out_ uint32* pid)"),
-      GetClientRect: user32.func("bool __stdcall GetClientRect(void* hwnd, _Out_ RECT* rect)"),
-      ClientToScreen: user32.func("bool __stdcall ClientToScreen(void* hwnd, _Inout_ POINT* p)"),
       RegisterRawInputDevices: user32.func("bool __stdcall RegisterRawInputDevices(RAWINPUTDEVICE* list, uint32 count, uint32 size)"),
       GetRawInputData: user32.func("uint32 __stdcall GetRawInputData(uintptr_t input, uint32 what, _Out_ uint8* data, _Inout_ uint32* size, uint32 header)"),
+      GetCursorInfo: user32.func("bool __stdcall GetCursorInfo(_Inout_ uint8* info)"),
       IsWindow: user32.func("bool __stdcall IsWindow(void* hwnd)"),
       IsWindowVisible: user32.func("bool __stdcall IsWindowVisible(void* hwnd)"),
       IsIconic: user32.func("bool __stdcall IsIconic(void* hwnd)"),
@@ -723,13 +746,6 @@ class GameWindowTracker extends node_events.EventEmitter {
       console.warn("[GameWindow] forceForeground failed:", e.message);
       return false;
     }
-  }
-  /** The picture of the game without title bar and border, in pixels of the screens. */
-  clientRect() {
-    if (!this.hwnd || !fns) return null;
-    const r = { left: 0, top: 0, right: 0, bottom: 0 }, p = { x: 0, y: 0 };
-    if (!fns.GetClientRect(this.hwnd, r) || !fns.ClientToScreen(this.hwnd, p) || r.right < 320 || r.bottom < 240) return null;
-    return { x: p.x, y: p.y, width: r.right, height: r.bottom };
   }
   /** Give focus back to the game window (after closing an interactive overlay mode). */
   focusGame() {
@@ -943,6 +959,172 @@ const gamePage = {
   },
   was: false
 };
+const DAWN = 360, DUSK = 1080;
+/** Time of day (minutes) after `real` more minutes on a server where day and night last `day` and `night` real minutes. */
+function advanceClock(min, real, day, night) {
+  real %= day + night;
+  for (; ; ) {
+    const light = min >= DAWN && min < DUSK, rate = 720 / (light ? day : night), left = light ? DUSK - min : min < DAWN ? DAWN - min : 1440 + DAWN - min;
+    if (real * rate < left) return (min + real * rate) % 1440;
+    real -= left / rate;
+    min = light ? DUSK : DAWN;
+  }
+}
+const CLOCK_FILE = () => path.join(electron.app.getPath("userData"), "server-clock.json");
+/** Usual lengths of The Isle, until the server's own are known. */
+const CLOCK_DAY = 45, CLOCK_NIGHT = 20;
+/** A reading older than this is not carried on any more. */
+const CLOCK_STALE_MS = 3 * 36e5;
+/** The time in the Status Report ("Time: 17:30"), when both OCR passes agree; null otherwise. */
+function panelTime(msg) {
+  const reads = (msg.reads || []).map((r) => {
+    const w = (Array.isArray(r?.w) ? r.w : []).find((w2) => w2 && w2.y >= 100 && w2.y <= 138 && w2.x >= 480 && /^\D{0,8}\d{1,2}[:.;]\d\d$/.test(w2.s));
+    const m = w && /(\d{1,2})[:.;](\d\d)$/.exec(w.s);
+    return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+  });
+  return reads.length >= 2 && reads[0] !== null && reads.every((v) => v === reads[0]) ? reads[0] : null;
+}
+/** Shortest way from b to a on the clock. */
+const clockDiff = (a, b) => ((a - b) % 1440 + 2160) % 1440 - 720;
+/** Clock of each server: { at, min } = the last reading, `reads` = earlier ones, from which the lengths of day and night are worked out. */
+class ServerClock {
+  all = {};
+  key = "";
+  last = null;
+  saveTimer = null;
+  constructor() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(CLOCK_FILE(), "utf8"));
+      for (const [k, v] of Object.entries(raw || {})) if (v && Array.isArray(v.reads) && v.reads.every((r) => Number.isFinite(r?.at) && Number.isFinite(r?.min))) this.all[k] = v;
+    } catch (e) {
+      if (e.code !== "ENOENT") console.warn("[Clock] could not read:", e.message);
+    }
+    // Readings of earlier versions: worked out again.
+    for (const [k, v] of Object.entries(this.all)) this.learn(v, k);
+  }
+  /** Every server of The Dino Den has its own time. */
+  keyOf(server) {
+    if (server.kind === "yellowtones") return "yellowtones";
+    if (server.kind !== "den" && server.kind !== "other") return "";
+    const norm = normName(server.kind === "den" && live.self.online ? live.self.serverName || live.server?.name || localPosition.serverName : server.name);
+    if (!norm) return server.kind === "den" ? "den" : "";
+    return Object.keys(this.all).find((k) => k.startsWith("server:") && sameServerName(k.slice(7), norm)) || "server:" + norm;
+  }
+  /** Called all the time with the server the player is on. */
+  follow(server) {
+    if (server.kind === "none") {
+      this.key = "";
+      return;
+    }
+    const key = this.keyOf(server);
+    if (!key || key === this.key) return;
+    const old = this.all[this.key], now = Date.now();
+    // Same server, now known by its real name: keep what was just read.
+    if (old?.at && now - old.at < 12e4 && !this.all[key]?.at) this.all[key] = { ...this.all[key], at: old.at, min: old.min, reads: [...this.all[key]?.reads || [], { at: old.at, min: old.min }] };
+    this.key = key;
+    localPosition.emit("change");
+  }
+  panel(msg) {
+    const min = panelTime(msg);
+    if (min === null) return;
+    this.follow(localPosition.server());
+    if (this.key) this.read(min, Date.now());
+  }
+  read(min, now) {
+    const c = this.all[this.key] ||= { reads: [] }, seen = this.last;
+    this.last = { min, at: now, key: this.key };
+    // The minute just changed before our eyes: exact. Otherwise it is somewhere within the minute.
+    const flip = seen && seen.key === this.key && now - seen.at < 1500 && clockDiff(min, seen.min) === 1;
+    const fits = c.at && now - c.at < CLOCK_STALE_MS && Math.abs(clockDiff(this.now(c, now), min + 0.5)) <= 0.5;
+    if (flip || !fits) {
+      const had = c.at && now - c.at < CLOCK_STALE_MS ? clockDiff(this.now(c, now), min + 0.5) : null;
+      c.at = now;
+      c.min = flip ? min : min + 0.5;
+      if (had === null || Math.abs(had) > 3) console.log(`[Clock] ${this.key}: ${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}${had === null ? "" : `, was ${Math.round(had)} min off`}`);
+    }
+    const prev = c.reads[c.reads.length - 1];
+    if (!prev || now - prev.at >= 2e4) {
+      c.reads.push({ at: now, min: flip ? min : min + 0.5 });
+      if (c.reads.length > 60) c.reads.shift();
+      this.learn(c);
+    }
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.save(), 3e3);
+    localPosition.emit("change");
+  }
+  now(c, now) {
+    return advanceClock(c.min, Math.max(0, now - c.at) / 6e4, c.day || CLOCK_DAY, c.night || CLOCK_NIGHT);
+  }
+  /** The pair of lengths that explains the readings best; near the usual ones where they say nothing. First in whole minutes, then in tenths over all longer stretches. */
+  learn(c, key = this.key) {
+    const pairs = [];
+    for (let i = 1; i < c.reads.length; i++) {
+      const a = c.reads[i - 1], b = c.reads[i], real = (b.at - a.at) / 6e4;
+      if (real >= 0.3 && real <= 40) pairs.push([a.min, b.min, real]);
+    }
+    if (!pairs.length) return;
+    let best = Infinity, day = CLOCK_DAY, night = CLOCK_NIGHT;
+    for (let d = 5; d <= 240; d++) for (let n = 1; n <= 180; n++) {
+      let bad = 2 * (Math.log(d / CLOCK_DAY) ** 2 + Math.log(n / CLOCK_NIGHT) ** 2);
+      for (let i = 0; i < pairs.length && bad < best; i++) {
+        const off = Math.max(0, Math.abs(clockDiff(advanceClock(pairs[i][0], pairs[i][2], d, n), pairs[i][1])) - 0.6);
+        bad += Math.min(off, 20) ** 2;
+      }
+      if (bad < best) best = bad, day = d, night = n;
+    }
+    const long = [];
+    for (let i = 0; i < c.reads.length; i++) for (let j = i + 1; j < c.reads.length && c.reads[j].at - c.reads[i].at <= 24e5; j++) {
+      const real = (c.reads[j].at - c.reads[i].at) / 6e4;
+      if (real >= 0.3 && Math.abs(clockDiff(advanceClock(c.reads[i].min, real, day, night), c.reads[j].min)) < 25) long.push([c.reads[i].min, c.reads[j].min, real]);
+    }
+    if (long.length) {
+      const d0 = day, n0 = night;
+      best = Infinity;
+      for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) {
+        const d = d0 + i / 10, n = n0 + j / 10;
+        if (n < 0.5) continue;
+        let bad = 0.5 * (Math.log(d / d0) ** 2 + Math.log(n / n0) ** 2);
+        for (let k = 0; k < long.length && bad < best; k++) bad += clockDiff(advanceClock(long[k][0], long[k][2], d, n), long[k][1]) ** 2;
+        if (bad < best) best = bad, day = Math.round(d * 10) / 10, night = Math.round(n * 10) / 10;
+      }
+    }
+    // Known once the readings cover half an hour of the clock in that part of the day.
+    let light = 0, dark = 0;
+    for (const [a, b, real] of pairs) {
+      if (Math.abs(clockDiff(advanceClock(a, real, day, night), b)) > 3) continue;
+      const inDay = (m) => m >= DAWN && m < DUSK, run = ((b - a) % 1440 + 1440) % 1440;
+      if (inDay(a) && inDay(b) && b >= a) light += run;
+      else if (!inDay(a) && !inDay(b) && run < 720) dark += run;
+    }
+    const was = `${c.day} ${c.night} ${c.dayKnown} ${c.nightKnown}`;
+    Object.assign(c, { day, night, dayKnown: light >= 30, nightKnown: dark >= 30 });
+    if (was !== `${day} ${night} ${c.dayKnown} ${c.nightKnown}`) console.log(`[Clock] ${key}: day ${day} min${c.dayKnown ? "" : " (guess)"}, night ${night} min${c.nightKnown ? "" : " (guess)"}, ${pairs.length} readings`);
+  }
+  /** The server was started at `since`: a time read before that is worth nothing. */
+  started(key, since) {
+    const c = this.all[key];
+    if (!c?.at || c.at > since - 6e4) return;
+    c.at = 0;
+    c.reads = [];
+    localPosition.emit("change");
+  }
+  save() {
+    const keys = Object.keys(this.all), at = (k) => this.all[k].reads[this.all[k].reads.length - 1]?.at || 0;
+    for (const k of keys.sort((a, b) => at(b) - at(a)).slice(60)) delete this.all[k];
+    try {
+      fs.writeFileSync(CLOCK_FILE() + ".tmp", JSON.stringify(this.all));
+      fs.renameSync(CLOCK_FILE() + ".tmp", CLOCK_FILE());
+    } catch (e) {
+      console.warn("[Clock] could not save:", e.message);
+    }
+  }
+  /** For the widget; null = not read yet on this server. */
+  payload() {
+    const c = this.all[this.key];
+    if (!c?.at || Date.now() - c.at > CLOCK_STALE_MS) return null;
+    return { at: c.at, min: c.min, day: c.day || CLOCK_DAY, night: c.night || CLOCK_NIGHT, dayKnown: !!c.dayKnown, nightKnown: !!c.nightKnown };
+  }
+}
 class LocalPosition extends node_events.EventEmitter {
   fix = null;
   stats = null;
@@ -964,6 +1146,7 @@ class LocalPosition extends node_events.EventEmitter {
       this.tick();
       this.checkServer();
       settings.followServer(this.server());
+      serverClock.follow(this.server());
     }, LOCAL_POLL_MS);
   }
   stop() {
@@ -1202,7 +1385,7 @@ class LocalPosition extends node_events.EventEmitter {
   /** On The Dino Den: what the icons on screen say, until the server's next message. */
   onDenHud(m) {
     const now = Date.now(), hud = { at: now, seen: {} }, old = this.denHud;
-    for (const k of ["stamina", "hunger", "thirst"]) {
+    for (const k of ["stamina", "thirst"]) {
       let v = m[k];
       const s = live.self[k];
       if (typeof v !== "number" || typeof s !== "number") continue;
@@ -1238,24 +1421,25 @@ class LocalPosition extends node_events.EventEmitter {
     this.denHud = hud;
     if (JSON.stringify(this.denVitals()) !== before) this.emit("change");
   }
-  denShift = { hunger: 0, thirst: 0 };
+  denShift = { thirst: 0 };
   denStill = {};
-  /** Food or water from its icon. Measured: the stomach is full at about 87%; what is left of the difference is learned from the server while the level hardly moves. */
+  /** Water from its icon. What is left of the difference is learned from the server while the level hardly moves. */
   denLevel(k, icon, s, now) {
-    const food = k === "hunger", v = food ? (6.6 + 67 * icon) / 83.8 : icon;
+    const v = icon;
     // Under the outline of the icon the level cannot be seen.
-    if (icon >= 0.985) return Math.max(s, food ? 0.88 : 0.96);
+    if (icon >= 0.985) return Math.max(s, 0.96);
     if (icon <= 0.02) return Math.min(s, 0.08);
     const q = this.denStill[k];
     if (!q || Math.abs(q.v - v) > 0.03) this.denStill[k] = { v, at: now };
     else if (now - q.at > 25e3 && Math.abs(s - v) < 0.12) this.denShift[k] += (s - v - this.denShift[k]) * 0.01;
     return Math.max(0, Math.min(1, v + this.denShift[k]));
   }
+  /** Food is always the number of the server, like on the site: its icon was up to 3% off when nearly empty. */
   denVitals() {
     const h = this.denHud, out = denStats.values();
     if (!h || !live.self.online || Date.now() - h.at > 1500) return out;
     if (h.stamina != null) out.stamina = Math.round(h.stamina * 100) / 100;
-    for (const k of ["hunger", "thirst"]) if (h[k] != null) out[k] = Math.round(h[k] * 100) / 100;
+    if (h.thirst != null) out.thirst = Math.round(h.thirst * 100) / 100;
     return out;
   }
   onMessage(m) {
@@ -1270,6 +1454,7 @@ class LocalPosition extends node_events.EventEmitter {
     }
     if (live.self.online) {
       if (m.t === "hud" && this.readerDen) this.onDenHud(m);
+      else if (m.t === "panel") serverClock.panel(m);
       else if (m.t === "ready") {
         this.failures = 0;
         console.log("[ScreenReader] ready, stats only");
@@ -1298,11 +1483,12 @@ class LocalPosition extends node_events.EventEmitter {
       this.statsAt = Date.now();
       if (typeof m.growth === "number" && m.growth >= 0) this.growth = Math.round(m.growth * 100) / 100;
       const p = parsePanel(m);
-      if (!p) return;
-      if (p.name) {
+      if (p?.name) {
         this.serverName = p.name;
         this.nameAt = Date.now();
       }
+      serverClock.panel(m);
+      if (!p) return;
       if (this.tracking()) this.fix.position.z = p.position.z;
       else this.push(p.position);
     }
@@ -1380,6 +1566,7 @@ class LocalPosition extends node_events.EventEmitter {
   }
 }
 const localPosition = new LocalPosition();
+const serverClock = new ServerClock();
 const YT_ORIGIN = "https://yellowtones.com";
 const YT_IDLE_MS = 9e4;
 /** After joining a server that may be Yellowtones: do not give up before this. */
@@ -1817,6 +2004,7 @@ class YellowtonesPlayers {
       if (!r.ok) throw new Error("HTTP " + r.status);
       const isle = (await r.json())?.isle;
       if (typeof isle?.players !== "number") throw new Error("no player count");
+      if (isle.uptimeS > 0) serverClock.started("yellowtones", Date.now() - isle.uptimeS * 1e3);
       if (this.failed || !this.at) console.log("[Yellowtones] player count ready");
       this.failed = false;
       this.at = Date.now();
@@ -2209,6 +2397,7 @@ html.cc-live .lm-me { left: var(--cc-x) !important; top: var(--cc-y) !important;
 .cc-mate::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle, rgba(190,228,255,.95), rgba(90,175,255,.6) 40%, rgba(40,120,255,0) 70%); }
 .cc-mate::after { content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: #f0f9ff; border: 2px solid rgba(0,0,0,.75); }
 .cc-mate.dead { opacity: .45; }
+.cc-mate.clan::before { background: radial-gradient(circle, rgba(221,214,254,.95), rgba(167,139,250,.55) 40%, rgba(109,40,217,.2) 65%, transparent 75%); }
 .cc-label { position: absolute; bottom: 11px; left: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; z-index: 1; }
 .cc-mate.below .cc-label { bottom: auto; top: 11px; }
 .cc-name { white-space: nowrap; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
@@ -2371,8 +2560,9 @@ class DenHub {
   sendLive() {
     if (this.panel !== "ready" || this.where !== "map" || !this.view || this.view.webContents.isDestroyed()) return;
     const here = live.self.online && (!this.shown || !this.server() || this.shown === this.server());
-    const at = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null, me = here ? at(live.self.position) : null, own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
-    const mates = !here ? [] : (groupStats.allies().group || []).filter((m) => m && at(m.position) && String(m.steamId) !== own).slice(0, 20).map((m) => ({ key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), ...at(m.position), dead: !!m.isDead }));
+    const at = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null, me = here && at(live.self.position) ? { ...at(live.self.position), seenAt: live.self.seenAt } : null, own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
+    const known = new Set([own]), fresh = (m) => m && at(m.position) && !known.has(String(m.steamId ?? m.name)) && known.add(String(m.steamId ?? m.name)), { group, allies: clan } = groupStats.allies();
+    const mates = !here ? [] : [...(group || []).filter(fresh).slice(0, 20), ...(clan || []).filter(fresh).slice(0, 40).map((m) => ({ ...m, clan: true }))].map((m) => ({ clan: !!m.clan, key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), ...at(m.position), seenAt: m.seenAt, dead: !!m.isDead }));
     this.view.webContents.send("site:live", { me, mates, rows: groupRows() });
   }
   /** The waypoint may come from the client's own map. */
@@ -2719,7 +2909,7 @@ class DenStats {
       this.fresh = {};
       return;
     }
-    for (const k of ["health", "growth"]) {
+    for (const k of ["health", "growth", "hunger"]) {
       const v = live.self[k];
       if (typeof v !== "number" || v === this.last[k]) continue;
       if (this.last[k] != null) {
@@ -2742,7 +2932,7 @@ class DenStats {
       if (!this.since) this.since = Date.now();
       this.asked++;
       const old = JSON.stringify(this.values());
-      for (const k of ["health", "growth"]) {
+      for (const k of ["health", "growth", "hunger"]) {
         const v = d[k];
         delete this.fresh[k];
         if (typeof v !== "number" || v < 0 || v > 1 || typeof this.last[k] !== "number" || Math.abs(v - this.last[k]) < 6e-3) continue;
@@ -2779,6 +2969,7 @@ function selfPayload() {
   const local = live.self.online ? null : localPosition.payload();
   if (local?.group?.length) local.group = groupStats.with(local.group);
   const server = localPosition.server();
+  if (localPosition.present()) server.clock = serverClock.payload();
   if (server.kind === "yellowtones" && localPosition.inWorld && yellowtonesPlayers.info) Object.assign(server, yellowtonesPlayers.info);
   return local ? { ...live.self, local, server } : { ...live.self, ...localPosition.denVitals(), server };
 }
@@ -2955,17 +3146,20 @@ class GroupStats {
   }
 }
 const groupStats = new GroupStats();
-/** How far a group member can be for his name to be worth looking for, in units of the game (100 = 1 m). */
-const NAME_RANGE = 4e4;
-/** Steps of the mouse as Windows reports them to every program that asks, only while bars are shown: they tell how the view is turning. Read only, kept nowhere. */
+/** Steps of the mouse to the side as Windows reports them to every program that asks, only while the minimap is shown in the game: they tell how the view is turning. Read only, kept nowhere. */
+let mouseLook = null;
 const mouseSteps = {
   on: false,
-  x: 0,
-  y: 0,
+  /** Steps that turned the view: while the game shows its cursor (menus, inventory) the mouse does not. */
+  turn: 0,
   queue: [],
   timer: null,
+  sent: 0,
   hooked: null,
   failed: false,
+  cursor: { at: 0, on: false },
+  count: 0,
+  heavy: 0,
   start() {
     if (this.on || this.failed || !overlayWin || overlayWin.isDestroyed() || overlayHwnd === null || !ensureNative$1()) return;
     try {
@@ -2975,18 +3169,20 @@ const mouseSteps = {
           if (!this.on) return;
           const size = [64];
           if (fns.GetRawInputData(l.readBigUInt64LE(0), 268435459, buf, size, 24) < 44 || size[0] > 64 || buf.readUInt32LE(0) !== 0 || buf.readUInt16LE(24) & 1) return;
-          this.add(buf.readInt32LE(36), buf.readInt32LE(40));
+          this.add(buf.readInt32LE(36));
         });
         this.hooked = overlayWin;
       }
       this.on = this.register(256, overlayHwnd);
+      this.keys();
+      if (this.on) overlayWin.webContents.send("view:mouse", null);
       if (!this.on) {
         this.failed = true;
-        console.log("[Names] the mouse cannot be read");
+        console.log("[Minimap] the mouse cannot be read");
       }
     } catch (e) {
       this.failed = true;
-      console.log("[Names] mouse:", e.message);
+      console.log("[Minimap] mouse:", e.message);
     }
   },
   register(flags, target) {
@@ -2995,144 +3191,62 @@ const mouseSteps = {
   stop() {
     if (!this.on) return;
     this.on = false;
+    this.keys();
     try {
       this.register(1, 0);
     } catch {
     }
   },
-  add(dx, dy) {
-    if (!dx && !dy) return;
-    if (!this.x && !this.y) console.log("[Names] following the view");
-    this.x += dx;
-    this.y += dy;
+  cursorShown() {
+    try {
+      const b = Buffer.alloc(24);
+      b.writeUInt32LE(24, 0);
+      return fns.GetCursorInfo(b) && !!(b.readUInt32LE(4) & 1);
+    } catch {
+      return false;
+    }
+  },
+  add(dx) {
+    this.count++;
+    if (!dx) return;
     const now = performance.timeOrigin + performance.now(), last = this.queue[this.queue.length - 1];
+    if (now - this.cursor.at > 40) this.cursor = { at: now, on: this.cursorShown() };
+    if (this.cursor.on) return;
+    this.turn += dx;
     // A mouse can report 8000 times a second.
-    if (last && now - last[0] < 1.5) this.queue[this.queue.length - 1] = [last[0], this.x, this.y];
-    else this.queue.push([now, this.x, this.y]);
-    this.timer ||= setTimeout(() => {
-      this.timer = null;
-      const l = this.queue;
-      this.queue = [];
-      if (overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.send("names:mouse", l);
-    }, 3);
+    if (last && now - last[0] < 1.5) last[1] = this.turn;
+    else this.queue.push([now, this.turn]);
+    // At once, but not more often than a fast screen can show. The timer only for the last steps: it is not exact.
+    if (now - this.sent >= 5) this.send(now);
+    else this.timer ||= setTimeout(() => this.send(performance.timeOrigin + performance.now()), 6);
+  },
+  send(now) {
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.sent = now;
+    const l = this.queue;
+    this.queue = [];
+    if (l.length && overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.send("view:mouse", l);
+  },
+  walk: 0,
+  /** The keys that move the player, as one number: they carry the own marker on until the server tells the place. Not while writing. */
+  keys() {
+    let m = 0;
+    if (this.on && !hotkeys.chatOpen && !hotkeys.typingFocus) for (const [name, bit] of [["W", 1], ["A", 2], ["S", 4], ["D", 8], ["Shift", 16], ["ShiftRight", 16], ["Ctrl", 32]]) if (hotkeys.pressed.has("key:" + UiohookKey[name])) m |= bit;
+    if (m === this.walk) return;
+    this.walk = m;
+    if (overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.send("view:keys", m);
+  },
+  /** Several times a second: is it needed now? */
+  look() {
+    const o = settings.get().overlay;
+    // A mouse that reports many thousand times a second costs too much for an arrow.
+    if (this.count > 525 && ++this.heavy === 16) console.log("[Minimap] this mouse reports too often: the arrow follows the server");
+    this.count = 0;
+    if (this.heavy < 16 && o.enabled && o.showMinimap && overlayMode === "none" && overlayWin && !overlayWin.isDestroyed() && overlayWin.isVisible() && gameWindow.state.foreground && live.self.online && !live.self.isDead) this.start();
+    else this.stop();
   }
 };
-/** Bars over the dinosaurs of the group: the hidden window finds the names in the picture of the screen, only while a member with stats is close. */
-class NameBars {
-  timer = null;
-  win = null;
-  ready = false;
-  job = "";
-  idleAt = 0;
-  boostUntil = 0;
-  asking = false;
-  foundAt = 0;
-  view = null;
-  source = null;
-  stats = {};
-  start() {
-    if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
-  }
-  stop() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-    this.close();
-  }
-  close() {
-    mouseSteps.stop();
-    this.job = "";
-    this.ready = false;
-    if (this.win && !this.win.isDestroyed()) this.win.destroy();
-    this.win = null;
-  }
-  /** The members whose name can be on the screen now. */
-  members() {
-    const o = settings.get().overlay;
-    if (!o.enabled || o.showNameBars === false || overlayMode !== "none" || !overlayWin?.isVisible() || !gameWindow.state.foreground || !gameWindow.state.bounds) return [];
-    const p = selfPayload(), me = p.local || p, list = live.self.online ? groupStats.allies().group : p.local?.group;
-    if (!me.online || me.isDead) return [];
-    const far = (q) => me.position && q && Number.isFinite(q.x) && Math.hypot(q.x - me.position.x, q.y - me.position.y) > NAME_RANGE;
-    return (list || []).filter((m) => m && m.stats && m.name && !m.isDead && !far(m.position)).slice(0, 10);
-  }
-  /** The key that shows the names was pressed: look at once. */
-  boost() {
-    if (Date.now() < this.boostUntil) return;
-    this.boostUntil = Date.now() + 1200;
-    if (this.job) this.send(true);
-  }
-  send(boost = false) {
-    if (this.win && !this.win.isDestroyed() && this.ready && this.job) this.win.webContents.send("names:job", { ...JSON.parse(this.job), boost });
-  }
-  async tick() {
-    const list = this.members();
-    this.stats = Object.fromEntries(list.map((m) => [String(m.name).slice(0, 60), m.stats]));
-    if (!list.length) {
-      this.idleAt ||= Date.now();
-      mouseSteps.stop();
-      if (this.job) {
-        this.job = "";
-        if (this.win && !this.win.isDestroyed() && this.ready) this.win.webContents.send("names:job", null);
-      }
-      if (this.win && Date.now() - this.idleAt > 6e4) this.close();
-      return;
-    }
-    this.idleAt = 0;
-    if (Date.now() - this.foundAt > 5e3) mouseSteps.stop();
-    if (!this.win || this.win.isDestroyed()) return this.open();
-    if (!this.ready || this.asking) return;
-    const g = gameWindow.state.bounds, d = electron.screen.getDisplayMatching(g), k = d.scaleFactor;
-    if (this.source?.display !== d.id) {
-      this.asking = true;
-      try {
-        const all = await electron.desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-        const screens = electron.screen.getAllDisplays();
-        // Some PCs do not say which screen is which: then the order counts.
-        const s = all.find((x) => x.display_id === String(d.id)) || (all.length === 1 ? all[0] : all.length === screens.length ? all[screens.findIndex((x) => x.id === d.id)] : null);
-        this.source = { display: d.id, id: s?.id || "" };
-        if (!s) console.log("[Names] the game's screen is not among", all.length);
-      } catch (e) {
-        this.source = { display: d.id, id: "" };
-        console.log("[Names] screens:", e.message);
-      }
-      this.asking = false;
-    }
-    if (!this.source.id) return;
-    const px = (v) => Math.round(v * k), o = electron.screen.dipToScreenRect(null, d.bounds), w = electron.screen.dipToScreenRect(null, g), c = gameWindow.clientRect() || w;
-    // Where the picture of the game is in the overlay, in its own units.
-    this.view = { x: (c.x - w.x) / k, y: (c.y - w.y) / k, w: c.width / k, h: c.height / k };
-    const job = JSON.stringify({ source: this.source.id, names: list.map((m) => String(m.name).slice(0, 60)), screen: { width: px(d.size.width), height: px(d.size.height) }, game: { x: c.x - o.x, y: c.y - o.y, width: c.width, height: c.height } });
-    if (job === this.job) return;
-    this.job = job;
-    this.send();
-  }
-  open() {
-    this.ready = false;
-    this.job = "";
-    const win = this.win = new electron.BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, focusable: false, webPreferences: { preload: path.join(__dirname, "../preload/names.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, partition: "names" } });
-    win.webContents.session.setPermissionRequestHandler((_wc, p, cb) => cb(p === "media" || p === "display-capture"));
-    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    win.webContents.on("render-process-gone", () => this.win === win && this.close());
-    win.webContents.once("did-finish-load", () => {
-      if (this.win === win) this.ready = true;
-    });
-    void win.loadFile(rendererUrl("names/reader").file);
-  }
-  from(e) {
-    return !!this.win && !this.win.isDestroyed() && e.sender === this.win.webContents;
-  }
-  found(m) {
-    if (!overlayWin || overlayWin.isDestroyed() || !Array.isArray(m?.list) || typeof m.at !== "number") return;
-    const v = this.view, list = this.job && v ? m.list.filter((p) => p && this.stats[p.name]).map((p) => ({ name: p.name, x: v.x + p.x * v.w, y: v.y + p.y * v.h, w: p.w * v.w, h: p.h * v.h, stats: this.stats[p.name] })) : [];
-    if (list.length) {
-      this.foundAt = Date.now();
-      mouseSteps.start();
-    }
-    overlayWin.webContents.send("names:places", { at: m.at, list, mark: typeof m.mark === "number" ? m.mark : null, edge: v && [v.x, v.y + v.h / 2] });
-  }
-}
-const nameBars = new NameBars();
-electron.ipcMain.on("names:found", (e, list) => nameBars.from(e) && nameBars.found(list));
-electron.ipcMain.on("names:note", (e, text) => nameBars.from(e) && console.log("[Names]", String(text).slice(0, 200)));
 let uIOhook = null;
 let UiohookKey = {};
 let labelByCode = /* @__PURE__ */ new Map();
@@ -3284,6 +3398,7 @@ class Hotkeys extends node_events.EventEmitter {
       } else {
         this.pressed.delete(id);
       }
+      if (e.type === "key") setImmediate(() => mouseSteps.keys());
       if (this.capture) {
         if (e.down) {
           const cb = this.capture;
@@ -3339,7 +3454,6 @@ class Hotkeys extends node_events.EventEmitter {
     const s = settings.get();
     const now = Date.now();
     const wasTyping = this.isTyping(now);
-    if (e.down && e.type === "key" && e.code === UiohookKey.Q && !wasTyping) nameBars.boost();
     this.track(e, now);
     const suppressed = e.type === "key" && isTypingKey(e.code) && (wasTyping || this.chatOpen || this.typingFocus);
     if (this.matches(s.voice.pttKey, e) && (!e.down || !suppressed)) this.emit("ptt", e.down);
@@ -3947,9 +4061,21 @@ function agingOf(d) {
   }
   return { grown: (d.growth ?? 0) >= GROWN, frozen: !!d.agingFrozen, minutes: Math.max(0, Number(d.ageAfterFullGrowthMinutes) || 0), alpha: Math.max(0, Math.min(1, Number(d.agingAlpha) || 0)), cost: Number(d.freezeAgingCost) > 0 ? Number(d.freezeAgingCost) : null, entombs };
 }
+/** Own mutation slots (of four) that are still empty; slot 4 opens for prime dinosaurs only. Null when the server does not send the mutations. */
+function emptySlots(d) {
+  const m = d.mutationData;
+  if (!m || typeof m !== "object") return null;
+  return [1, 2, 3, 4].filter((i) => {
+    const v = m["MutationSlot" + i];
+    return !(typeof v === "string" && v.trim() && v !== "None");
+  });
+}
+const primeMet = (d) => d.primeData ? Object.entries(d.primeData).filter(([k, v]) => /^bPrimeCondition\d+$/.test(k) && v).length : null;
 /** One life of one dinosaur: another one after every entomb. */
 const lifeKey = (d, entombs) => require("node:crypto").createHash("sha1").update([d.uniqueId || d.dinoClass, entombs, ...inherited(d)].join("|")).digest("hex").slice(0, 16);
-/** Freezes the aging at 100% growth of the last entomb. It costs Clawcoins: once per life, never above the price seen when it was switched on, never again after resuming by hand. */
+/** After the third entomb no further group of mutations opens: that life is the last one. */
+const LAST_ENTOMB = 3;
+/** Freezes the aging at 100% growth of the last entomb as soon as all four own mutations are in (a frozen dinosaur takes no more), and again whenever the freeze is gone. Every freeze costs Clawcoins: never above the price seen when it was switched on, never twice before the server has shown it as frozen, and not after resuming by hand in the client. The file holds "paid:<life>" (waiting to be seen frozen) and "off:<life>" (resumed by hand). */
 class AutoFreeze {
   key = null;
   on = null;
@@ -3959,6 +4085,11 @@ class AutoFreeze {
   tries = 0;
   triedKey = null;
   done = null;
+  remindedKey = null;
+  seen = null;
+  restUntil = 0;
+  gone = false;
+  open = false;
   file = () => path.join(electron.app.getPath("userData"), "auto-freeze.json");
   start() {
     setInterval(() => void this.tick(), 5e3);
@@ -3982,12 +4113,19 @@ class AutoFreeze {
       console.error("[Auto freeze]", e.message);
     }
   }
-  handled(key = this.key) {
+  unmark(key, ...marks) {
+    const drop = marks.map((m) => m + ":" + key);
+    if (this.list().some((k) => drop.includes(k))) this.write(this.list().filter((k) => !drop.includes(k)));
+  }
+  /** The server accepted freezing or resuming, by itself or by hand. Resumed to fill an open slot does not count as "leave it alone". */
+  accepted(freeze) {
+    if (!this.key) return;
     this.error = "";
-    if (key && !this.list().includes(key)) this.write([...this.list(), key]);
+    this.unmark(this.key, "paid", "off");
+    if (freeze || !this.open) this.write([...this.list(), (freeze ? "paid:" : "off:") + this.key]);
   }
   state() {
-    return { done: !!this.key && this.list().includes(this.key), error: this.error };
+    return { done: !!this.key && this.list().includes("off:" + this.key), error: this.error };
   }
   tell(title, body) {
     console.log(`[Auto freeze] ${title}: ${body}`);
@@ -3997,7 +4135,7 @@ class AutoFreeze {
     const g = settings.get().general, self = live.self;
     if (g.autoFreeze !== this.on) {
       // Switched on again: the life that was left alone counts again.
-      if (this.on === false && g.autoFreeze && this.key) this.write(this.list().filter((k) => k !== this.key));
+      if (this.on === false && g.autoFreeze && this.key) this.unmark(this.key, "paid", "off");
       this.on = g.autoFreeze;
       this.error = "";
       this.tries = this.nextAt = 0;
@@ -4012,16 +4150,53 @@ class AutoFreeze {
         this.nextAt = Date.now() + 1e4;
         return;
       }
-      const a = agingOf(d), key = this.key = lifeKey(d, a.entombs);
-      if (a.frozen) return this.handled(key);
-      if (this.list().includes(key)) return;
-      if (g.autoFreezeFrom > 0 && !(a.entombs >= g.autoFreezeFrom)) return;
+      const a = agingOf(d), key = this.key = lifeKey(d, a.entombs), empty = emptySlots(d);
+      this.open = !!empty?.length;
+      if (a.frozen) {
+        this.seen = key;
+        this.gone = false;
+        this.tries = 0;
+        this.error = "";
+        this.unmark(key, "paid");
+        // A slot still open: it is resumed by hand to fill it, so look again soon.
+        if (this.open) this.nextAt = Date.now() + 1e4;
+        return;
+      }
+      if (!(a.entombs >= LAST_ENTOMB)) return;
+      if (!empty) {
+        this.error = "The server does not send the mutations, so it is not frozen by itself";
+        return;
+      }
+      if (empty.length) {
+        this.unmark(key, "paid", "off");
+        this.error = "";
+        this.nextAt = Date.now() + 5e3;
+        // Told at 100% growth, and once more when the stats begin to drop.
+        const say = key + (a.alpha > 0);
+        if (this.remindedKey !== say) {
+          this.remindedKey = say;
+          this.tell(a.alpha > 0 ? "Stats are dropping" : "Insert the last mutation", `Mutation slot ${empty.join(" and ")} is still empty${empty.includes(4) && !d.primeData?.bIsEligiblePrime ? " (slot 4 opens for prime dinosaurs)" : ""}. Aging is not frozen before it is in.`);
+        }
+        return;
+      }
+      if (this.list().includes("off:" + key)) return;
+      this.nextAt = Date.now() + 1e4;
+      if (this.list().includes("paid:" + key)) {
+        this.error = "Frozen and paid, but the server does not show it yet. Switch it off and on to pay again.";
+        return;
+      }
+      // It was frozen a moment ago: pay again only when a second answer says the same.
+      if (this.seen === key && !this.gone) {
+        this.gone = true;
+        return;
+      }
+      this.nextAt = Date.now() + 2e4;
       if (this.triedKey !== key) {
         this.triedKey = key;
         this.tries = 0;
         this.error = "";
       }
-      if (this.tries >= 5) return;
+      if (this.tries >= 5 && Date.now() < this.restUntil) return;
       if (!flag(await features(), "liveDino.freezeAging")) {
         this.error = "Freezing is switched off on the server";
         return;
@@ -4037,14 +4212,14 @@ class AutoFreeze {
         return;
       }
       // Switched off while the server was answering.
-      if (!settings.get().general.autoFreeze) return;
+      if (!settings.get().general.autoFreeze || this.list().some((k) => k === "paid:" + key || k === "off:" + key)) return;
       const r = await runDinoAction("freezeAging", { freeze: true });
       if (r.ok) {
-        this.handled(key);
-        this.tell("Aging frozen", `100% growth reached${a.entombs ? ` after entomb ${a.entombs}` : ""}. Cost ${a.cost.toLocaleString("en-US")} CC.`);
+        this.tell("Aging frozen", `All 4 mutations are in${a.entombs ? `, entomb ${a.entombs}` : ""}, age ${Math.floor(a.minutes)} min, ${a.alpha > 0 ? `stats ${(a.alpha * 100).toFixed(1)}% declined` : "full stats"}. Cost ${a.cost.toLocaleString("en-US")} CC.`);
         return;
       }
-      if (++this.tries === 1 || this.tries === 5) this.tell("Aging not frozen", this.tries === 5 ? `${r.message}. Tried 5 times, stopped.` : `${r.message}. Trying again.`);
+      if (++this.tries >= 5) this.restUntil = Date.now() + 3e5;
+      if (this.tries === 1 || this.tries === 5) this.tell("Aging not frozen", this.tries === 5 ? `${r.message}. Tried 5 times, now trying every 5 minutes.` : `${r.message}. Trying again.`);
       this.error = r.message;
     } catch (e) {
       this.nextAt = Date.now() + 15e3;
@@ -4054,6 +4229,117 @@ class AutoFreeze {
   }
 }
 const autoFreeze = new AutoFreeze();
+/** Sets the dinosaur being played to prime right after entering, like the button of the site. "Eligible" in the answer of the server is the result of it, not a condition. Once per life; a refusal is asked again. */
+class AutoPrime {
+  key = null;
+  busy = false;
+  nextAt = 0;
+  error = "";
+  tries = 0;
+  sent = 0;
+  done = null;
+  seen = "";
+  was = false;
+  file = () => path.join(electron.app.getPath("userData"), "auto-prime.json");
+  start() {
+    setInterval(() => void this.tick(), 3e3);
+    // Another dinosaur or another server: look at once.
+    live.on("self", () => {
+      const s = live.self, now = s.online && !s.isDead ? s.serverName + "|" + s.dinoClass : "";
+      if (now === this.was) return;
+      this.was = now;
+      this.nextAt = 0;
+    });
+  }
+  list() {
+    if (!this.done) {
+      try {
+        const l = JSON.parse(fs.readFileSync(this.file(), "utf8"));
+        this.done = Array.isArray(l) ? l.filter((x) => typeof x === "string") : [];
+      } catch {
+        this.done = [];
+      }
+    }
+    return this.done;
+  }
+  handled(key = this.key) {
+    this.error = "";
+    if (!key || this.list().includes(key)) return;
+    this.done = [...this.list(), key].slice(-200);
+    try {
+      fs.writeFileSync(this.file(), JSON.stringify(this.done));
+    } catch (e) {
+      console.error("[Auto prime]", e.message);
+    }
+  }
+  take(d) {
+    const key = lifeKey(d, agingOf(d).entombs);
+    if (key !== this.key) {
+      this.key = key;
+      this.tries = this.sent = 0;
+      this.error = "";
+    }
+    return key;
+  }
+  state() {
+    return { done: !!this.key && this.list().includes(this.key), error: this.error };
+  }
+  tell(title, body) {
+    console.log(`[Auto prime] ${title}: ${body}`);
+    sendAll("social:event", { type: "client:notice", title, body });
+  }
+  async tick() {
+    if (!settings.get().general.autoPrime) {
+      this.tries = this.sent = this.nextAt = 0;
+      this.error = "";
+      return;
+    }
+    if (this.busy || Date.now() < this.nextAt || !live.self.online || live.self.isDead) return;
+    this.busy = true;
+    this.nextAt = Date.now() + 1e4;
+    try {
+      const d = await auth.apiFetch("/me/live-dino");
+      if (!d?.online || d.isDead) return;
+      const key = this.take(d), met = primeMet(d), eligible = !!d.primeData?.bIsEligiblePrime, now = `${key} ${met} ${eligible}`;
+      if (now !== this.seen) {
+        this.seen = now;
+        console.log(`[Auto prime] ${d.dinoClass} growth ${Math.floor((d.growth ?? 0) * 100)}%: ${met == null ? "no prime data" : met + " of 10 conditions"}, eligible ${eligible}`);
+      }
+      if (met === 10 || this.list().includes(key)) {
+        this.handled(key);
+        this.nextAt = Date.now() + 3e4;
+        return;
+      }
+      if (this.sent >= 3) {
+        this.error = "The server accepted it, but the conditions are not marked as met";
+        return;
+      }
+      if (!flag(await features(), "liveDino.setPrime")) {
+        this.error = "Setting prime is switched off on the server";
+        this.nextAt = Date.now() + 6e4;
+        return;
+      }
+      // Switched off while the server was answering.
+      if (!settings.get().general.autoPrime) return;
+      const r = await runDinoAction("prime");
+      if (r.ok) {
+        // Done when the server shows all 10 conditions; asked again after a while if it does not.
+        this.error = "";
+        this.nextAt = Date.now() + 3e4;
+        if (++this.sent === 1) this.tell("Prime set", "All 10 prime conditions are marked as met.");
+        return;
+      }
+      this.nextAt = Date.now() + (++this.tries < 5 ? 15e3 : 3e5);
+      if (this.error !== r.message) this.tell("Prime not set", `${r.message}. Trying again.`);
+      this.error = r.message;
+    } catch {
+      this.nextAt = Date.now() + 15e3;
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+const autoPrime = new AutoPrime();
 async function getDinoInfo() {
   const [dino, slots, flags] = await Promise.all([
     auth.apiFetch("/me/live-dino"),
@@ -4061,12 +4347,17 @@ async function getDinoInfo() {
     features()
   ]);
   if (!dino?.online) return { online: false };
-  const age = agingOf(dino), met = Object.entries(dino.primeData || {}).filter(([k, v]) => /^bPrimeCondition\d+$/.test(k) && v).length;
-  if (!dino.isDead) autoFreeze.key = lifeKey(dino, age.entombs);
+  const age = agingOf(dino);
+  if (!dino.isDead) {
+    autoFreeze.key = lifeKey(dino, age.entombs);
+    autoFreeze.open = !!emptySlots(dino)?.length;
+    autoPrime.take(dino);
+  }
   return {
     aging: age,
-    auto: autoFreeze.state(),
-    primeMet: dino.primeData ? met : null,
+    auto: { ...autoFreeze.state(), empty: emptySlots(dino) },
+    autoPrime: autoPrime.state(),
+    primeMet: primeMet(dino),
     online: true,
     serverName: dino.serverName,
     dinoClass: dino.dinoClass,
@@ -4106,7 +4397,8 @@ async function runDinoAction(kind, opts = {}) {
       return { ok: false, message: "Session expired" };
     }
     if (!res.ok) return { ok: false, message: data?.error || `Request failed (${res.status})` };
-    if (kind === "freezeAging") autoFreeze.handled();
+    if (kind === "freezeAging") autoFreeze.accepted(opts.freeze === true);
+    if (kind === "prime") console.log(`[Dino] set prime: ${Object.entries(data || {}).filter(([, v]) => typeof v !== "object").map(([k, v]) => k + (typeof v === "number" || typeof v === "boolean" ? " " + v : "")).join(", ")}`);
     if (kind === "freezeAging" || kind === "pauseGrowth") denSite.refreshSoon();
     const verb = kind === "freezeAging" ? opts.freeze === true ? "aging frozen" : "aging resumed" : kind === "pauseGrowth" ? opts.pause ? "growth paused" : "growth resumed" : ACTION_VERBS[kind];
     return {
@@ -4325,7 +4617,7 @@ async function listAchievements() {
   const data = await auth.apiFetch("/me/achievements");
   return { achievements: Array.isArray(data?.achievements) ? data.achievements : [] };
 }
-async function claimQuest(userQuestId) {
+async function sendClaim(userQuestId) {
   try {
     const base = settings.get().backendUrl.replace(/\/+$/, "");
     const token = auth.getToken();
@@ -4347,6 +4639,85 @@ async function claimQuest(userQuestId) {
   } catch (e) {
     return { ok: false, message: e.message };
   }
+}
+/** Rewards of finished quests, added up: "350 CC, 100 xp". */
+function rewardSum(rewards) {
+  const sums = new Map(), unit = { clawcoins: "CC", ambershards: "AS", pumpkins: "PK", xp: "XP" };
+  for (const r of rewards) sums.set(r.type, (sums.get(r.type) || 0) + (Number(r.amount) || 0));
+  return [...sums].map(([type, n]) => `${(type === "xp" ? n : n / 100).toLocaleString(void 0, { useGrouping: "always" })} ${unit[type] || type}`).join(", ");
+}
+/** Claims the rewards of finished quests by itself, one after the other, like the Claim button. A refused quest is tried again later, a server that does not answer stops the round. */
+class AutoClaim {
+  busy = false;
+  nextAt = 0;
+  error = "";
+  tried = new Map();
+  on = () => !!settings.get().general.questAutoClaim;
+  start() {
+    setInterval(() => void this.tick(), 2e3);
+    // The server says when a quest is finished: a moment later it can be claimed.
+    siteSocket.on("quest", (ev) => {
+      if (ev.kind === "completed") this.nextAt = Math.min(this.nextAt, Date.now() + 1500);
+    });
+  }
+  state = () => ({ error: this.on() ? this.error : "" });
+  setError(text) {
+    if (text === this.error) return;
+    this.error = text;
+    if (text) console.warn("[Auto claim]", text);
+    sendAll("quests:event", { kind: "auto" });
+  }
+  async tick() {
+    if (!this.on() || !auth.getToken()) {
+      this.nextAt = 0;
+      this.error = "";
+      this.tried.clear();
+      return;
+    }
+    if (this.busy || Date.now() < this.nextAt) return;
+    this.busy = true;
+    this.nextAt = Date.now() + 6e4;
+    const got = [], names = [];
+    let error = "";
+    try {
+      const list = (await listQuests()).quests.filter((q) => q.status === "completed" && !(this.tried.get(q.id)?.until > Date.now()));
+      for (const [i, q] of list.entries()) {
+        if (i) await new Promise((r) => setTimeout(r, 400));
+        // Switched off or signed out in the meantime.
+        if (!this.on() || !auth.getToken()) break;
+        const r = await claimQuest(q.id), name = q.template?.name || "Quest";
+        if (r.ok) {
+          this.tried.set(q.id, { n: 0, until: Date.now() + 12e4 });
+          names.push(name);
+          got.push(...r.rewards);
+          continue;
+        }
+        error = `${name}: ${r.message}`;
+        if (!r.status || r.status === 401 || r.status === 429 || r.status >= 500) break;
+        const n = (this.tried.get(q.id)?.n || 0) + 1;
+        this.tried.set(q.id, { n, until: Date.now() + (n < 3 ? 6e4 : 18e5) });
+      }
+      // A refused quest that is waiting for its next try keeps its message.
+      if (error || list.length || ![...this.tried.values()].some((x) => x.n && x.until > Date.now())) this.setError(error);
+    } catch (e) {
+      this.setError(e.message);
+    } finally {
+      this.busy = false;
+    }
+    if (!names.length) return;
+    const sum = rewardSum(got), title = names.length === 1 ? "Quest claimed" : `${names.length} quests claimed`, body = names.length === 1 ? names[0] + (sum ? ": " + sum : "") : sum || names.join(", ");
+    console.log(`[Auto claim] ${title}: ${names.join(", ")}${sum ? ` (${sum})` : ""}`);
+    sendAll("social:event", { type: "client:notice", title, body });
+    sendAll("quests:event", { kind: "auto" });
+  }
+}
+const autoClaim = new AutoClaim();
+/** The panel and the automatic claim never ask for the same quest at the same time. */
+const claimRuns = new Map();
+function claimQuest(id) {
+  let run = claimRuns.get(id);
+  if (!run) claimRuns.set(id, run = sendClaim(id).finally(() => claimRuns.delete(id)));
+  return run;
 }
 class SiteSocket extends node_events.EventEmitter {
   socket = null;
@@ -4589,7 +4960,7 @@ async function main() {
     yellowtonesLive.start();
     yellowtonesPlayers.start();
     groupStats.start();
-    nameBars.start();
+    mouseLook ||= setInterval(() => mouseSteps.look(), 150);
     denSite.start();
     denRain.start();
   } else {
@@ -4867,6 +5238,8 @@ function wireEvents() {
   live.on("connection", (c) => sendAll("live:connection", c));
   denStats.start();
   autoFreeze.start();
+  autoPrime.start();
+  autoClaim.start();
   live.on("self", () => sendAll("live:self", selfPayload()));
   localPosition.on("change", () => sendAll("live:self", selfPayload()));
   localPosition.on("server", denLink);
@@ -4989,7 +5362,9 @@ function wireEvents() {
     yellowtonesLive.stop();
     yellowtonesPlayers.stop();
     groupStats.stop();
-    nameBars.stop();
+    clearInterval(mouseLook);
+    mouseLook = null;
+    mouseSteps.stop();
     denSite.stop();
     denHub.stop();
     denRain.stop();
@@ -5104,7 +5479,7 @@ function registerIpc() {
     if (typeof fn !== "function") throw new Error(`unknown social method ${method}`);
     return fn(...args);
   });
-  electron.ipcMain.handle("quests:list", () => listQuests());
+  electron.ipcMain.handle("quests:list", async () => ({ ...await listQuests(), auto: autoClaim.state() }));
   electron.ipcMain.handle("quests:achievements", () => listAchievements());
   electron.ipcMain.handle("quests:claim", (_e, id) => claimQuest(Number(id)));
   electron.ipcMain.handle("dino:info", () => getDinoInfo());

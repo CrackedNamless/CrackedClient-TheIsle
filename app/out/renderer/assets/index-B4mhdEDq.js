@@ -4994,7 +4994,7 @@ const _hoisted_29$1 = { class: "val" };
 /** Widgets that have something to show on this server ({ kind, den }). */
 function serverOffers(server, key) {
   if (server?.den) return key !== "prime";
-  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime" || key === "group");
+  return key === "minimap" || key === "vitals" || key === "server" && !!server && server.kind !== "none" || server?.kind === "yellowtones" && (key === "prime" || key === "group");
 }
 /** Health can only be read where the server sends it. */
 function offeredVitals(all, self) {
@@ -5077,12 +5077,12 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             }, null, 8, ["modelValue"]),
             _cache[25] || (_cache[25] = createBaseVNode("div", { class: "hint mt-1" }, "Size: drag the violet corner of any vital under Arrange widgets. All five share one size.", -1))
           ])) : createCommentVNode("", true),
-          unref(live).self.server?.den || unref(live).self.server?.kind === "yellowtones" ? (openBlock(), createBlock(_sfc_main$h, {
+          unref(live).self.server && unref(live).self.server.kind !== "none" ? (openBlock(), createBlock(_sfc_main$h, {
             key: "overlay.showServer",
             modelValue: unref(st).s.overlay.showServer,
             "onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => unref(st).s.overlay.showServer = $event),
             label: "Server info",
-            hint: unref(live).self.server?.den ? "Players online and staff online on your current server." : "Players online on your current server."
+            hint: (unref(live).self.server?.den ? "Players, staff and " : unref(live).self.server?.kind === "yellowtones" ? "Players and " : "The ") + "time of day on your server, with the minutes left to night or day. Open the game's Tab page once to read the time; the more often you open it, the better it knows how long day and night last there."
           }, null, 8, ["modelValue", "hint"])) : createCommentVNode("", true),
           unref(live).self.server?.den ? (openBlock(), createBlock(_sfc_main$h, {
             key: "overlay.showWallet",
@@ -5103,19 +5103,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
               modelValue: unref(st).s.general.shareGroupStats !== false,
               "onUpdate:modelValue": ($event) => unref(st).s.general.shareGroupStats = $event,
               label: "Share stats with my group",
-              hint: "Health, stamina, growth, food and water, above the name on the minimap and the client map. Only between group members who use this client and leave this on."
-            }, null, 8, ["modelValue", "onUpdate:modelValue"]),
-            createVNode(_sfc_main$h, {
-              modelValue: unref(st).s.overlay.showGroupStats !== false,
-              "onUpdate:modelValue": ($event) => unref(st).s.overlay.showGroupStats = $event,
-              label: "Group widget",
-              hint: "The same stats in their own widget. Move and size it under Arrange widgets."
-            }, null, 8, ["modelValue", "onUpdate:modelValue"]),
-            createVNode(_sfc_main$h, {
-              modelValue: unref(st).s.overlay.showNameBars !== false,
-              "onUpdate:modelValue": ($event) => unref(st).s.overlay.showNameBars = $event,
-              label: "Bars over dinosaurs",
-              hint: "The same stats over the dinosaur, next to the name the game shows. The client finds the name in the picture of your screen, only while a member who shares stats is close. Turn off if it costs too many FPS."
+              hint: "Health, stamina, growth, food and water of your group, on the big maps. Only between group members who use this client and leave this on."
             }, null, 8, ["modelValue", "onUpdate:modelValue"])
           ], 64)) : createCommentVNode("", true),
           serverOffers(unref(live).self.server, "prime") ? (openBlock(), createBlock(_sfc_main$h, {

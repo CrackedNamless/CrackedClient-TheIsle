@@ -130,26 +130,160 @@ if (location.origin === "https://den.dinoden.gg") {
   const pct = (v, from) => ((v - from) / MAP.size * 100).toFixed(3) + "%";
   let now = null;
   const mates = new Map();
+  const MM_TELEPORT_UNITS = 3e4;
+  const MM_IV_MIN = 40;
+  const MM_IV_MAX = 4e3;
+  const MM_MAX_SPEED = 6;
+  const MM_EXTRAP = 1.6;
+  const MM_CORRECT_MS = 380;
+  const MM_TURN_MS = 110;
+  const MM_EPS_UNITS = 3;
+  const MM_PRESCALE_MAX = 4096;
+  function mmAngleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+  function mmTrack() {
+    return { vx: 0, vy: 0, ex: 0, ey: 0, ta0: 0, stamp: void 0, sx: 0, sy: 0, ta: 0, fx: 0, fy: 0, fa: 0, px: 0, py: 0, pa: 0, t0: 0, T: 1e3, x: 0, y: 0, a: 0, lf: 0, last: 0, iv: 1e3, init: false };
+  }
+  function mmSnap(tr, x, y, a, now) {
+    tr.sx = tr.fx = tr.px = tr.x = x;
+    tr.sy = tr.fy = tr.py = tr.y = y;
+    tr.ta = tr.fa = tr.pa = tr.a = a;
+    tr.t0 = tr.ta0 = tr.last = tr.lf = now;
+  }
+  /** `stamp`: when the message came in, if known: the same place in a new message means standing still. */
+  function mmPush(tr, x, y, a, now, stamp) {
+    if (!tr.init) {
+      mmSnap(tr, x, y, a, now);
+      tr.vx = tr.vy = tr.ex = tr.ey = 0;
+      tr.stamp = stamp;
+      tr.init = true;
+      return;
+    }
+    const same = Math.abs(x - tr.sx) + Math.abs(y - tr.sy) < 1, news = stamp !== void 0 && stamp !== tr.stamp;
+    tr.stamp = stamp;
+    // Nothing new about the movement: let it go on.
+    if (same && !news && Math.abs(mmAngleDiff(tr.ta, a)) < 1e-3) return;
+    if (Math.hypot(x - tr.x, y - tr.y) > MM_TELEPORT_UNITS) {
+      mmSnap(tr, x, y, a, now);
+      tr.vx = tr.vy = tr.ex = tr.ey = 0;
+      return;
+    }
+    mmGlide(tr, now);
+    tr.fa = tr.pa;
+    tr.ta = a;
+    tr.ta0 = now;
+    // Only the view was turned.
+    if (same && !news) return;
+    const dt = now - tr.last;
+    tr.last = now;
+    if (dt < 4 * tr.iv && dt < 6e3) tr.iv = Math.min(MM_IV_MAX, Math.max(MM_IV_MIN, tr.iv * 0.75 + dt * 0.25));
+    // Messages come a little early or late: the usual pause gives a steadier speed than the last one.
+    const span = Math.max(MM_IV_MIN, dt > 2 * tr.iv || dt < tr.iv / 3 ? dt : (dt + tr.iv) / 2);
+    const vx = same || dt > 6e3 ? 0 : (x - tr.sx) / span, vy = same || dt > 6e3 ? 0 : (y - tr.sy) / span;
+    // Same direction as before: evened out. Turned, started or stopped: at once.
+    const v = Math.hypot(vx, vy), w = Math.hypot(tr.vx, tr.vy), k = v && w && (vx * tr.vx + vy * tr.vy) / (v * w) > 0.9 && v > w * 0.6 && v < w * 1.7 ? 0.6 : 1;
+    tr.vx += (vx - tr.vx) * k;
+    tr.vy += (vy - tr.vy) * k;
+    tr.sx = x;
+    tr.sy = y;
+    tr.t0 = now;
+    const lead = mmLead(tr, 0);
+    tr.ex = tr.px - x - tr.vx * lead;
+    tr.ey = tr.py - y - tr.vy * lead;
+  }
+  /** How far ahead of the last message, in ms: as long as the next one is not late. Then back to the last known place: the player has stopped. */
+  function mmLead(tr, age) {
+    const top = Math.min(tr.iv, MM_LEAD_MAX), late = age - 1.5 * top;
+    return Math.min(age + MM_SOFT_MS, top + MM_SOFT_MS) * (late > 0 ? Math.max(0, 1 - late / Math.max(300, top)) : 1);
+  }
+  function mmGlide(tr, now) {
+    const age = Math.max(0, now - tr.t0), lead = mmLead(tr, age), off = Math.exp(-age / Math.min(350, Math.max(60, tr.iv * 0.35)));
+    tr.px = tr.sx + tr.vx * lead + tr.ex * off;
+    tr.py = tr.sy + tr.vy * lead + tr.ey * off;
+    // Turns at once, then slows down until about the next message: no stop and go.
+    const turn = 1 - Math.min(1, Math.max(0, now - tr.ta0) / Math.max(120, Math.min(tr.iv * 1.05, MM_TURN_MAX)));
+    tr.pa = tr.fa + mmAngleDiff(tr.fa, tr.ta) * (1 - turn * turn);
+  }
+  function mmStep(tr, now) {
+    if (!tr.init) return false;
+    mmGlide(tr, now);
+    // Rounds off the change of speed between two glides.
+    const f = 1 - Math.exp(-Math.min(200, Math.max(0, now - tr.lf)) / MM_SOFT_MS);
+    tr.lf = now;
+    const mx = (tr.px - tr.x) * f, my = (tr.py - tr.y) * f, da = mmAngleDiff(tr.a, tr.pa) * f;
+    tr.x += mx;
+    tr.y += my;
+    tr.a += da;
+    return Math.abs(mx) + Math.abs(my) > MM_EPS_UNITS || Math.abs(da) > 1e-4;
+  }
+  const MM_TURN_MAX = 1400;
+  const MM_LEAD_MAX = 2500;
+  const MM_SOFT_MS = 70;
+  const MM_FRAME_MS = 25;
+  /** Least time between two drawings. */
+  const MM_SLOW_MS = 30;
+  /** True when the marker is visibly away from where it was drawn: `eps` in world units, about a seventh of a pixel. */
+  function mmShifted(tr, eps) {
+    return tr.init && !(Math.abs(tr.x - tr.dx) + Math.abs(tr.y - tr.dy) < eps && !mmTurned(tr, 2e-3));
+  }
+  function mmTurned(tr, by) {
+    return tr.init && !(Math.abs(mmAngleDiff(tr.da, tr.a)) < by);
+  }
+  function mmDrawn(tr) {
+    tr.dx = tr.x;
+    tr.dy = tr.y;
+    tr.da = tr.a;
+  }
+  const own = { tr: null };
+  /** Where to draw: { x, y } now. */
+  const glide = (q, p, t) => {
+    if (!q.tr) q.tr = mmTrack();
+    if (q.p !== p) mmPush(q.tr, p.x, p.y, 0, t, p.seenAt), q.p = p;
+    if (mmStep(q.tr, t)) moving = true;
+    return q.tr;
+  };
+  let moving = false, frame = 0, last = 0;
+  const animate = () => {
+    if (frame || document.hidden || !now) return;
+    frame = requestAnimationFrame((t) => {
+      frame = 0;
+      if (t - last >= 30) {
+        last = t;
+        drawLive();
+      }
+      if (moving || performance.now() - fed < 6e3) animate();
+    });
+  };
+  let fed = 0;
   const drawLive = () => {
+    const t = performance.now();
+    moving = false;
     const root = document.documentElement, stage = document.querySelector(".lm-stage"), me = now?.me;
     root.classList.toggle("cc-live", !!me);
     if (me) {
-      root.style.setProperty("--cc-x", pct(me.x, MAP.x));
-      root.style.setProperty("--cc-y", pct(me.y, MAP.y));
-    }
+      const at = glide(own, me, t), x = pct(at.x, MAP.x), y = pct(at.y, MAP.y);
+      if (x !== own.x) root.style.setProperty("--cc-x", own.x = x);
+      if (y !== own.y) root.style.setProperty("--cc-y", own.y = y);
+    } else own.tr = own.p = null;
     const seen = new Set();
     if (stage) for (const m of now?.mates || []) {
       seen.add(m.key);
       let q = mates.get(m.key);
-      const look = JSON.stringify([m.name, m.dead]);
+      const look = JSON.stringify([m.name, m.dead, m.clan]);
       if (!q) mates.set(m.key, q = { el: make("cc-mate"), look: "" });
       if (q.look !== look) {
         q.look = look;
         q.el.replaceChildren(make("cc-label", "", make("cc-name", m.name)));
         q.el.classList.toggle("dead", !!m.dead);
+        q.el.classList.toggle("clan", !!m.clan);
       }
-      q.el.style.left = pct(m.x, MAP.x);
-      q.el.style.top = pct(m.y, MAP.y);
+      const at = glide(q, m, t);
+      q.el.style.left = pct(at.x, MAP.x);
+      q.el.style.top = pct(at.y, MAP.y);
       // Not on top of the user's own marker.
       const dx = me ? (me.x - m.x) / MAP.size * stage.offsetWidth : 1e9, dy = me ? (me.y - m.y) / MAP.size * stage.offsetHeight : 0;
       q.el.classList.toggle("below", Math.abs(dx) < 80 && dy < 4 && dy > -95);
@@ -162,7 +296,9 @@ if (location.origin === "https://den.dinoden.gg") {
   };
   ipcRenderer.on("site:live", (_e, d) => {
     now = d;
+    fed = performance.now();
     drawLive();
+    animate();
   });
   // Everybody else comes from the page: its own "refresh now" button, as often as the page asks for the drops.
   let next = 0, refused = 0;

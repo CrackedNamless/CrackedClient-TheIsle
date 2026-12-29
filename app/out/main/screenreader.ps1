@@ -141,7 +141,7 @@ while ($true) {
     if (-not [SR]::Locate()) { Start-Sleep -Milliseconds 350; continue }
     $p = [SR]::Page()
     if ($p -ne $page -or ($p -and $now - $pageAt -ge 1000)) { $page = $p; $pageAt = $now; Emit @{ t = 'page'; page = $p } }
-    if (-not $HudOnly -and $now -ge $nextPanel -and $ocr -and [SR]::PanelOpen()) { Emit (PanelMessage); $nextPanel = $clock.ElapsedMilliseconds + 500 }
+    if ((-not $HudOnly -or $p -eq 2) -and $now -ge $nextPanel -and $ocr -and [SR]::PanelOpen()) { Emit (PanelMessage); $nextPanel = $clock.ElapsedMilliseconds + 500 }
     elseif ($now -ge $nextHud) { $nextHud = $now + $(if ($HudOnly) { 0 } else { $Every }); Emit (HudMessage) }
   } catch { Emit @{ t = 'error'; message = "$($_.Exception.Message)" }; Start-Sleep -Seconds 2 }
 }

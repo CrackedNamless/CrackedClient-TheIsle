@@ -24,7 +24,7 @@ rep("main", "  onMessage(m) {\n    if (live.self.online) return;\n", `  denHud =
   /** On The Dino Den: what the icons on screen say, until the server's next message. */
   onDenHud(m) {
     const now = Date.now(), hud = { at: now, seen: {} }, old = this.denHud;
-    for (const k of ["stamina", "hunger", "thirst"]) {
+    for (const k of ["stamina", "thirst"]) {
       let v = m[k];
       const s = live.self[k];
       if (typeof v !== "number" || typeof s !== "number") continue;
@@ -60,24 +60,25 @@ rep("main", "  onMessage(m) {\n    if (live.self.online) return;\n", `  denHud =
     this.denHud = hud;
     if (JSON.stringify(this.denVitals()) !== before) this.emit("change");
   }
-  denShift = { hunger: 0, thirst: 0 };
+  denShift = { thirst: 0 };
   denStill = {};
-  /** Food or water from its icon. Measured: the stomach is full at about 87%; what is left of the difference is learned from the server while the level hardly moves. */
+  /** Water from its icon. What is left of the difference is learned from the server while the level hardly moves. */
   denLevel(k, icon, s, now) {
-    const food = k === "hunger", v = food ? (6.6 + 67 * icon) / 83.8 : icon;
+    const v = icon;
     // Under the outline of the icon the level cannot be seen.
-    if (icon >= 0.985) return Math.max(s, food ? 0.88 : 0.96);
+    if (icon >= 0.985) return Math.max(s, 0.96);
     if (icon <= 0.02) return Math.min(s, 0.08);
     const q = this.denStill[k];
     if (!q || Math.abs(q.v - v) > 0.03) this.denStill[k] = { v, at: now };
     else if (now - q.at > 25e3 && Math.abs(s - v) < 0.12) this.denShift[k] += (s - v - this.denShift[k]) * 0.01;
     return Math.max(0, Math.min(1, v + this.denShift[k]));
   }
+  /** Food is always the number of the server, like on the site: its icon was up to 3% off when nearly empty. */
   denVitals() {
     const h = this.denHud, out = denStats.values();
     if (!h || !live.self.online || Date.now() - h.at > 1500) return out;
     if (h.stamina != null) out.stamina = Math.round(h.stamina * 100) / 100;
-    for (const k of ["hunger", "thirst"]) if (h[k] != null) out[k] = Math.round(h[k] * 100) / 100;
+    if (h.thirst != null) out.thirst = Math.round(h.thirst * 100) / 100;
     return out;
   }
   onMessage(m) {
@@ -119,7 +120,7 @@ class DenStats {
       this.fresh = {};
       return;
     }
-    for (const k of ["health", "growth"]) {
+    for (const k of ["health", "growth", "hunger"]) {
       const v = live.self[k];
       if (typeof v !== "number" || v === this.last[k]) continue;
       if (this.last[k] != null) {
@@ -141,7 +142,7 @@ class DenStats {
       if (!this.since) this.since = Date.now();
       this.asked++;
       const old = JSON.stringify(this.values());
-      for (const k of ["health", "growth"]) {
+      for (const k of ["health", "growth", "hunger"]) {
         const v = d[k];
         delete this.fresh[k];
         if (typeof v !== "number" || v < 0 || v > 1 || typeof this.last[k] !== "number" || Math.abs(v - this.last[k]) < 6e-3) continue;

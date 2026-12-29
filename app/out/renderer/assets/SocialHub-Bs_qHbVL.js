@@ -8081,8 +8081,9 @@ const DEFAULT_SETTINGS = {
     closeToTray: true,
     rainAuto: false,
     shareGroupStats: true,
+    autoPrime: false,
+    questAutoClaim: false,
     autoFreeze: false,
-    autoFreezeFrom: 3,
     autoFreezeMax: null
   },
   voice: {
@@ -8118,7 +8119,6 @@ const DEFAULT_SETTINGS = {
     otherServers: true,
     showPrime: true,
     showGroupStats: true,
-    showNameBars: true,
     showWallet: true,
     showRain: true,
     minimapShape: "round",
@@ -8135,7 +8135,7 @@ const DEFAULT_SETTINGS = {
       "vital-thirst": { corner: "bottom-right", x: 24, y: 24 + VITAL_STEP },
       "vital-growth": { corner: "bottom-right", x: 24, y: 24 },
       server: { corner: "top-left", x: 24, y: 24 },
-      wallet: { corner: "top-left", x: 232, y: 24 },
+      wallet: { corner: "top-left", x: 392, y: 24 },
       // Below the default minimap (230 px + label bar).
       notifications: { corner: "top-right", x: 24, y: 320 },
       tracker: { corner: "top-left", x: 24, y: 64 },
@@ -8390,45 +8390,67 @@ function mmAngleDiff(a, b) {
   return d;
 }
 function mmTrack() {
-  return { sx: 0, sy: 0, ta: 0, fx: 0, fy: 0, fa: 0, px: 0, py: 0, pa: 0, t0: 0, T: 1e3, x: 0, y: 0, a: 0, lf: 0, last: 0, iv: 1e3, init: false };
+  return { vx: 0, vy: 0, ex: 0, ey: 0, ta0: 0, stamp: void 0, sx: 0, sy: 0, ta: 0, fx: 0, fy: 0, fa: 0, px: 0, py: 0, pa: 0, t0: 0, T: 1e3, x: 0, y: 0, a: 0, lf: 0, last: 0, iv: 1e3, init: false };
 }
 function mmSnap(tr, x, y, a, now) {
   tr.sx = tr.fx = tr.px = tr.x = x;
   tr.sy = tr.fy = tr.py = tr.y = y;
   tr.ta = tr.fa = tr.pa = tr.a = a;
-  tr.t0 = tr.last = tr.lf = now;
+  tr.t0 = tr.ta0 = tr.last = tr.lf = now;
 }
-function mmPush(tr, x, y, a, now) {
+/** `stamp`: when the message came in, if known: the same place in a new message means standing still. */
+function mmPush(tr, x, y, a, now, stamp) {
   if (!tr.init) {
     mmSnap(tr, x, y, a, now);
+    tr.vx = tr.vy = tr.ex = tr.ey = 0;
+    tr.stamp = stamp;
     tr.init = true;
     return;
   }
-  // Nothing new about the movement: let the glide go on.
-  if (Math.abs(x - tr.sx) + Math.abs(y - tr.sy) < 1 && Math.abs(mmAngleDiff(tr.ta, a)) < 1e-3) return;
+  const same = Math.abs(x - tr.sx) + Math.abs(y - tr.sy) < 1, news = stamp !== void 0 && stamp !== tr.stamp;
+  tr.stamp = stamp;
+  // Nothing new about the movement: let it go on.
+  if (same && !news && Math.abs(mmAngleDiff(tr.ta, a)) < 1e-3) return;
   if (Math.hypot(x - tr.x, y - tr.y) > MM_TELEPORT_UNITS) {
     mmSnap(tr, x, y, a, now);
+    tr.vx = tr.vy = tr.ex = tr.ey = 0;
     return;
   }
   mmGlide(tr, now);
+  tr.fa = tr.pa;
+  tr.ta = a;
+  tr.ta0 = now;
+  // Only the view was turned.
+  if (same && !news) return;
   const dt = now - tr.last;
   tr.last = now;
   if (dt < 4 * tr.iv && dt < 6e3) tr.iv = Math.min(MM_IV_MAX, Math.max(MM_IV_MIN, tr.iv * 0.75 + dt * 0.25));
-  tr.fx = tr.px;
-  tr.fy = tr.py;
-  tr.fa = tr.pa;
+  // Messages come a little early or late: the usual pause gives a steadier speed than the last one.
+  const span = Math.max(MM_IV_MIN, dt > 2 * tr.iv || dt < tr.iv / 3 ? dt : (dt + tr.iv) / 2);
+  const vx = same || dt > 6e3 ? 0 : (x - tr.sx) / span, vy = same || dt > 6e3 ? 0 : (y - tr.sy) / span;
+  // Same direction as before: evened out. Turned, started or stopped: at once.
+  const v = Math.hypot(vx, vy), w = Math.hypot(tr.vx, tr.vy), k = v && w && (vx * tr.vx + vy * tr.vy) / (v * w) > 0.9 && v > w * 0.6 && v < w * 1.7 ? 0.6 : 1;
+  tr.vx += (vx - tr.vx) * k;
+  tr.vy += (vy - tr.vy) * k;
   tr.sx = x;
   tr.sy = y;
-  tr.ta = a;
   tr.t0 = now;
-  // A little longer than the usual pause, so that it does not stop when a message is late.
-  tr.T = tr.iv * 1.15;
+  const lead = mmLead(tr, 0);
+  tr.ex = tr.px - x - tr.vx * lead;
+  tr.ey = tr.py - y - tr.vy * lead;
+}
+/** How far ahead of the last message, in ms: as long as the next one is not late. Then back to the last known place: the player has stopped. */
+function mmLead(tr, age) {
+  const top = Math.min(tr.iv, MM_LEAD_MAX), late = age - 1.5 * top;
+  return Math.min(age + MM_SOFT_MS, top + MM_SOFT_MS) * (late > 0 ? Math.max(0, 1 - late / Math.max(300, top)) : 1);
 }
 function mmGlide(tr, now) {
-  const age = Math.max(0, now - tr.t0), k = Math.min(1, age / tr.T);
-  tr.px = tr.fx + (tr.sx - tr.fx) * k;
-  tr.py = tr.fy + (tr.sy - tr.fy) * k;
-  tr.pa = tr.fa + mmAngleDiff(tr.fa, tr.ta) * Math.min(1, age / Math.min(tr.T, MM_TURN_MAX));
+  const age = Math.max(0, now - tr.t0), lead = mmLead(tr, age), off = Math.exp(-age / Math.min(350, Math.max(60, tr.iv * 0.35)));
+  tr.px = tr.sx + tr.vx * lead + tr.ex * off;
+  tr.py = tr.sy + tr.vy * lead + tr.ey * off;
+  // Turns at once, then slows down until about the next message: no stop and go.
+  const turn = 1 - Math.min(1, Math.max(0, now - tr.ta0) / Math.max(120, Math.min(tr.iv * 1.05, MM_TURN_MAX)));
+  tr.pa = tr.fa + mmAngleDiff(tr.fa, tr.ta) * (1 - turn * turn);
 }
 function mmStep(tr, now) {
   if (!tr.init) return false;
@@ -8442,11 +8464,12 @@ function mmStep(tr, now) {
   tr.a += da;
   return Math.abs(mx) + Math.abs(my) > MM_EPS_UNITS || Math.abs(da) > 1e-4;
 }
-const MM_TURN_MAX = 300;
+const MM_TURN_MAX = 1400;
+const MM_LEAD_MAX = 2500;
 const MM_SOFT_MS = 70;
 const MM_FRAME_MS = 25;
-/** Gliding without turning: a few pixels a second, so a few drawings a second show the same. */
-const MM_SLOW_MS = 120;
+/** Least time between two drawings. */
+const MM_SLOW_MS = 30;
 /** True when the marker is visibly away from where it was drawn: `eps` in world units, about a seventh of a pixel. */
 function mmShifted(tr, eps) {
   return tr.init && !(Math.abs(tr.x - tr.dx) + Math.abs(tr.y - tr.dy) < eps && !mmTurned(tr, 2e-3));
@@ -8458,6 +8481,280 @@ function mmDrawn(tr) {
   tr.dx = tr.x;
   tr.dy = tr.y;
   tr.da = tr.a;
+}
+/** How the mouse turns the view, learned by itself: the server's direction of every message against the steps of the mouse in between. Nothing learned yet or a controller: the arrow follows the server as before. */
+function mmMouse() {
+  const LAGS = 21, LAG_MS = 50, KEEP = 60, CAP = 0.6, OLD_MS = 1700, wrap = (d) => mmAngleDiff(0, d % (Math.PI * 2)), cost = (v) => Math.min(CAP, Math.abs(wrap(v)));
+  // The usual speed to begin with. A speed that works is kept: worked out again from every message it wanders, and the map with it.
+  let k = 0.00223, lag = 5, on = true, rest = null, frozen = 0, parked = false, heard = 0, other = 0, x = null, a = 0, at = -1e9, last = null, saved = "", doubt = [], judged = null, base = null, loose = 0;
+  const hist = [], pairs = [], recent = [], sure = [];
+  try {
+    const s = JSON.parse(localStorage.getItem("cc:mouse-turn-5") || "null");
+    if (s && Math.abs(s.k) > 5e-5 && Math.abs(s.k) < 0.03 && s.lag >= 0 && s.lag < LAGS) ({ k, lag } = s), on = true;
+  } catch {
+  }
+  /** Steps (1) or angle (2) at a time. */
+  const back = (t, i) => {
+    let n = hist.length - 1;
+    if (n < 0) return i === 1 ? x ?? 0 : a;
+    while (n > 0 && hist[n][0] > t) n--;
+    const p = hist[n], q = hist[n + 1];
+    return !q || t <= p[0] ? p[i] : p[i] + (q[i] - p[i]) * (t - p[0]) / (q[0] - p[0]);
+  };
+  const keep = () => {
+    const s = JSON.stringify({ k: +k.toPrecision(4), lag });
+    if (s !== saved) try {
+      localStorage.setItem("cc:mouse-turn-5", saved = s);
+    } catch {
+    }
+  };
+  /** From one rest of the mouse to a later one: how late the server is does not matter there, so only this may change a speed that works. */
+  const settle = (yaw) => {
+    const dx = rest ? x - rest.x : 0;
+    if (rest && Math.abs(dx * k) < 0.35) return;
+    if (rest && Math.abs(dx * k) < 2.6 && yaw !== rest.yaw) {
+      sure.push((dx * k + wrap(yaw - rest.yaw - dx * k)) / dx);
+      if (sure.length > 9) sure.shift();
+      const mid = [...sure].sort((p, q) => p - q)[sure.length >> 1];
+      if (sure.length >= 5 && sure.filter((v) => Math.abs(v / mid - 1) < 0.025).length >= Math.max(5, sure.length * 0.7) && Math.abs(mid / k - 1) > 0.004) k = mid, keep();
+    }
+    rest = { x, yaw };
+  };
+  const learn = () => {
+    // A speed that was right before needs less proof than a new one.
+    const big = pairs.filter((p) => Math.abs(p.dy) > 0.14).length;
+    if (big < (k ? 4 : 8)) return;
+    let all = 0, best = [1e9, 0, 0];
+    for (const p of pairs) all += cost(p.dy) * p.w;
+    const look = (from, to, by, sign, step) => {
+      for (let q = from; q < to; q *= by) for (let l = 0; l < LAGS; l += step) {
+        let s = 0;
+        for (const p of pairs) s += cost(p.dy - sign * q * p.dx[l]) * p.w;
+        if (s < best[0]) best = [s, sign * q, l];
+      }
+    };
+    // Known: only how late the server is. Otherwise all speeds, both ways.
+    if (k) look(Math.abs(k), Math.abs(k) * 1.001, 1.01, Math.sign(k), 1);
+    if (!on && (!k || best[0] > all * 0.5 && big >= 12)) {
+      best = [1e9, 0, 0];
+      for (const sign of [1, -1]) look(1e-4, 0.02, 1.04, sign, 2);
+      if (k && best[0] > all * 0.35) return;
+    }
+    // The speed was changed in the options: now and then all of them are tried, and one that fits far better twice in a row is taken.
+    if (on && pairs.length >= 20 && ++heard % 6 === 0) {
+      const kept = best, some = pairs.splice(0, pairs.length - 20);
+      let few = 0, mine = 0, q = 0;
+      for (const p of pairs) few += cost(p.dy) * p.w, mine += cost(p.dy - k * p.dx[lag]) * p.w;
+      let fits = false;
+      if (mine > few * 0.5) {
+        best = [1e9, 0, 0];
+        for (const sign of [1, -1]) look(1e-4, 0.02, 1.04, sign, 2);
+        q = best[1];
+        fits = best[0] < few * 0.35 && best[0] < mine * 0.5;
+      }
+      if (fits && other && Math.abs(q / other - 1) < 0.06) {
+        // Exactly: the mouse alone turns the map, a small mistake adds up.
+        look(Math.abs(q) * 0.96, Math.abs(q) * 1.04, 1.002, Math.sign(q), 1);
+        k = best[1];
+        lag = best[2];
+        other = 0;
+        sure.length = recent.length = 0;
+        rest = null;
+        return keep();
+      }
+      other = fits ? q : 0;
+      pairs.unshift(...some);
+      best = kept;
+    }
+    if (best[0] > all * 0.5) return;
+    const was = on;
+    if (!on) k = best[1];
+    lag = on ? lag + Math.sign(best[2] - lag) : best[2];
+    on = true;
+    keep();
+    if (!was) console.log(`[Minimap] the arrow follows the mouse: ${(k * 180 / Math.PI).toFixed(3)} degrees a step, server ${lag * LAG_MS} ms behind`);
+  };
+  return {
+    /** Batch from the main process: [time, steps that turned the view so far]. True when the arrow has something to do. */
+    steps(l, now) {
+      for (const [t, turn] of l) {
+        if (x === null) x = turn;
+        if (turn === x) continue;
+        const local = t - performance.timeOrigin, when = Math.max(hist.length ? hist[hist.length - 1][0] : 0, Math.abs(local - now) < 200 ? Math.min(local, now) : now);
+        if (!hist.length || when - hist[hist.length - 1][0] > 30) hist.push([when - 1, x, a]);
+        if (on && !parked) a += k * (turn - x), at = now;
+        x = turn;
+        hist.push([when, x, a]);
+      }
+      while (hist.length > 2 && hist[1][0] < now - 5e3) hist.shift();
+      return on && now - at < 50;
+    },
+    /** The mouse was not read for a while (another window, a menu, a new life): the view may be anywhere. */
+    fresh(now) {
+      loose = now;
+    },
+    busy: (now) => now - at < 120,
+    /** Turned so far, a blink ago: the steps come in small heaps, their times do not. */
+    angle: (now) => now === void 0 || now - at > 60 ? a : back(now - 7, 2),
+    state: () => ({ on, k, lag, pairs: pairs.length }),
+    /** A direction from the server: what is left of it without the turning of the mouse. */
+    told(yaw, stamp, now) {
+      // The same message is handed over again whenever anything else changes: it says nothing about now.
+      if (base !== null && stamp !== void 0 && stamp === last?.stamp) return base;
+      // The same direction to the last digit although the mouse went on: the server has stopped sending new ones. That is no news.
+      if (on && base !== null && last && yaw === last.yaw && (parked || Math.abs((x ?? 0) - last.dx[0]) * Math.abs(k) > 0.05)) {
+        last.stamp = stamp;
+        // For long: not the server, the player looks around without turning.
+        if (++frozen > 12) parked = true, base = wrap(yaw - a);
+        return base;
+      }
+      if (parked) parked = false, base = null;
+      frozen = 0;
+      const dx = [];
+      for (let i = 0; i < LAGS; i++) dx.push(back(now - i * LAG_MS, 1));
+      const w = last, dt = w ? now - w.now : 0, calm = Math.max(...dx) - Math.min(...dx) < 25, gap = !w || loose > w.now - 1500 || dt > 6e3;
+      last = { stamp, now, yaw, dx, calm };
+      if (!gap && dt > 250 && dt < 3500) {
+        const p = { dy: wrap(yaw - w.yaw), dx: dx.map((v, i) => v - w.dx[i]), w: calm && w.calm ? 3 : 1 };
+        if (Math.abs(p.dy) > 0.06 || Math.abs(p.dx[lag]) > 40) {
+          pairs.push(p);
+          if (pairs.length > KEEP) pairs.shift();
+          learn();
+        }
+      }
+      const told = wrap(yaw - back(now - lag * LAG_MS, 2));
+      if (base === null || gap) {
+        rest = null;
+        judged = { yaw, a };
+        // The view did not turn while the mouse was not read (menus, another window), and a silent server says nothing: what is shown stays, unless the next messages agree on something else.
+        if (base === null) return doubt = [], base = told;
+      }
+      // The server repeats directions of up to a second and a half ago: of all the times it can be from, the one that agrees with what is shown.
+      let near = 9, low = 1e9, high = -1e9;
+      for (let d = 0; d <= OLD_MS; d += 10) {
+        const q = back(now - d, 2), r = mmAngleDiff(base, wrap(yaw - q));
+        if (Math.abs(r) < Math.abs(near)) near = r;
+        if (q < low) low = q;
+        if (q > high) high = q;
+      }
+      const still = high - low < 0.05 && now - loose > OLD_MS, off = mmAngleDiff(base, told);
+      if (on && still) settle(yaw);
+      if (!gap && (still || Math.abs(near) > 0.1)) {
+        // Here it can be told whether the mouse still turns the view: a controller, or looking around without turning, says no.
+        const turned = a - judged.a, moved = wrap(yaw - judged.yaw);
+        if (k && Math.abs(turned) > 0.12) {
+          recent.push([cost(still ? off : near), Math.max(cost(moved), cost(turned))]);
+          if (recent.length > 16) recent.shift();
+          const sum = (i) => recent.reduce((s, r) => s + r[i], 0);
+          if (on && recent.length >= 15 && sum(0) > sum(1) * 0.95) on = false, rest = null, recent.length = 0, pairs.length = 0, sure.length = 0;
+        }
+        judged = { yaw, a };
+      }
+      // Mouse at rest for long: whatever turns the view, a controller perhaps, only the server knows it.
+      const quiet = now - Math.max(loose, at, hist.length ? hist[hist.length - 1][0] : -1e9) > 4e3;
+      if (!on || quiet) return doubt = [], base = told;
+      const wide = high - low;
+      if (Math.abs(near) < 0.3) {
+        // Fits: the mouse alone turns the map. Put right only while it rests, or when the difference has grown.
+        if (wide < 0.6) doubt = [];
+        if (still) base += near * 0.5;
+        else if (Math.abs(near) > 0.05) base += (near - Math.sign(near) * 0.05) * 0.5;
+      } else {
+        // Does not fit: an old message, unless another one of the last ones means the same direction, or none of them fits.
+        const one = { now, wide, mid: wrap(yaw - (low + high) / 2) }, apart = (p) => Math.abs(mmAngleDiff(p.mid, one.mid)) - (p.wide + wide) / 2;
+        doubt = doubt.filter((p) => now - p.now < 6e4);
+        const same = doubt.find((p) => now - p.now > 900 && Math.min(p.wide, wide) < 0.8 && apart(p) < 0.15);
+        doubt.push(one);
+        if (same || doubt.length > 2 && wide < 0.3) base = same && same.wide < wide ? same.mid : one.mid, doubt = [];
+      }
+      return base = wrap(base);
+    }
+  };
+}
+/** The own place carried on with what the player does: the keys and the view say where to, the server has said how fast. Its messages (a second apart, more than half a second old) only put it right. */
+function mmWalk() {
+  const LAG = 600, hist = [], speed = [0, 0, 0, 0], good = [0, 0, 0, 0];
+  let mask = 0, vx = 0, vy = 0, ux = 0, uy = 0, X = 0, Y = 0, UX = 0, UY = 0, t = 0, on = false, trust = 0.6, tx = 0, ty = 0, ex = 0, ey = 0, last = null, blocked = false, seen = 0;
+  const back = (when) => {
+    let n = hist.length - 1;
+    while (n > 0 && hist[n][0] > when) n--;
+    return hist[n];
+  };
+  const gait = (m) => (m & 16 ? 1 : 0) + (m & 32 ? 2 : 0);
+  return {
+    keys(m) {
+      mask = m;
+    },
+    state: () => ({ on, trust, speed }),
+    /** Every look: `angle` is where the arrow points. */
+    step(now, angle) {
+      const dt = now - t;
+      t = now;
+      if (dt > 400 || dt < 0) return hist.length = 0, on = false, last = null, void (vx = vy = ux = uy = 0);
+      const f = (mask & 1 ? 1 : 0) - (mask & 4 ? 1 : 0), r = (mask & 8 ? 1 : 0) - (mask & 2 ? 1 : 0), g = gait(mask), go = f || r, h = go ? angle + Math.atan2(r, f) : 0, v = go && !blocked ? speed[g] : 0;
+      // A body needs a moment to start, turn and stop.
+      const s = 1 - Math.exp(-dt / 220), wx = go ? Math.sin(h) : 0, wy = go ? -Math.cos(h) : 0;
+      ux += (wx - ux) * s;
+      uy += (wy - uy) * s;
+      vx += (wx * v - vx) * s;
+      vy += (wy * v - vy) * s;
+      X += vx * dt;
+      Y += vy * dt;
+      UX += ux * dt;
+      UY += uy * dt;
+      if (go) seen = now;
+      const e = Math.exp(-dt / 600);
+      ex *= e;
+      ey *= e;
+      const row = [now, X, Y, UX, UY, go ? g : -1];
+      if (hist.length > 1 && now - hist[hist.length - 2][0] < 25) hist[hist.length - 1] = row;
+      else hist.push(row);
+      while (hist.length > 2 && hist[1][0] < now - 6e3) hist.shift();
+    },
+    /** A place from the server. */
+    told(x, y, stamp, now) {
+      if (!hist.length || last && stamp === last.stamp) return;
+      const p = back(now - LAG), w = last;
+      last = { x, y, stamp, now, p };
+      const sx = tx + X + ex, sy = ty + Y + ey;
+      tx = x - p[1];
+      ty = y - p[2];
+      if (w && now - w.now > 300 && now - w.now < 3500) {
+        const dx = x - w.x, dy = y - w.y, qx = p[3] - w.p[3], qy = p[4] - w.p[4], u = Math.hypot(qx, qy), d = Math.hypot(dx, dy), span = now - w.now, one = p[5] >= 0 && hist.every((h) => h[0] < w.now - LAG || h[0] > now - LAG || h[5] === p[5]);
+        if (d > 3e4) return on = false, void (ex = ey = 0);
+        if (u > span * 0.5 && d > 80) trust += ((dx * qx + dy * qy) / (u * d) - trust) * 0.2;
+        else if (u < span * 0.1 && d > span * 0.15) trust += (0 - trust) * 0.2;
+        if (one && u > span * 0.6) {
+          const v = Math.max(0, (dx * qx + dy * qy) / (u * u)), i = p[5];
+          // Against a rock, or drinking: the keys do nothing.
+          blocked = good[i] > 2 && v < speed[i] * 0.12;
+          if (!blocked && v > 0.02 && v < 3) speed[i] += (v - speed[i]) / Math.min(5, ++good[i]);
+        } else if (d > 80) blocked = false;
+      }
+      const was = on;
+      on = trust > 0.35 && now - seen < 2e4 && speed.some((v) => v > 0);
+      if (was && on) ex = sx - tx - X, ey = sy - ty - Y;
+    },
+    /** Puts the drawn place there; from one way to the other without a jump. */
+    place(tr) {
+      tr.rawx = tr.x;
+      tr.rawy = tr.y;
+      if (on !== !!tr.walks) {
+        tr.walks = on;
+        if (on) ex = (tr.sxs ?? tr.x) - tx - X, ey = (tr.sys ?? tr.y) - ty - Y;
+        else tr.jx = tr.sxs - tr.x, tr.jy = tr.sys - tr.y, tr.jt = t;
+      }
+      if (on) tr.x = tx + X + ex, tr.y = ty + Y + ey;
+      else if (tr.jt) {
+        const q = Math.exp(-(t - tr.jt) / 400);
+        tr.x += tr.jx * q;
+        tr.y += tr.jy * q;
+        if (q < 0.01) tr.jt = 0;
+      }
+      tr.sxs = tr.x;
+      tr.sys = tr.y;
+    }
+  };
 }
 function mmReadWaypoint() {
   try {
@@ -8557,7 +8854,18 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
     let ctxCanvas = null;
     let dirty = true;
     let lastDrawable = null;
-    const selfTrack = mmTrack();
+    const selfTrack = mmTrack(), view = mmMouse(), walk = mmWalk();
+    // Where the arrow points: the direction told by the server, and since then what the mouse has done.
+    let shown = 0, drawnTurn = null, idle = true;
+    const offKeys = window.crackedClient.overlay.onViewKeys?.((m) => walk.keys(m));
+    const offMouse = window.crackedClient.overlay.onViewMouse?.((l) => {
+      if (!l) return view.fresh(performance.now());
+      if (!view.steps(l, performance.now()) || !idle) return;
+      // The first step after a pause: not at the next look, now.
+      idle = false;
+      clearTimeout(nextDraw);
+      raf = requestAnimationFrame(draw);
+    });
     let wp = mmReadWaypoint();
     let lastFlow = 0;
     const onWaypoint = (e) => {
@@ -8629,7 +8937,9 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       const p2 = props.self?.position;
       if (!p2) return;
       const ext = !!props.self.external;
-      mmPush(selfTrack, p2.x, p2.y, ext && props.self.yaw == null ? 0 : yawToScreenAngle(props.self.yaw ?? 0), performance.now());
+      const at = performance.now(), told = ext && props.self.yaw == null ? 0 : yawToScreenAngle(props.self.yaw ?? 0);
+      mmPush(selfTrack, p2.x, p2.y, ext ? told : view.told(told, props.self.seenAt, at), at, props.self.seenAt);
+      if (!ext) walk.told(p2.x, p2.y, props.self.seenAt, at);
       if (ext && !props.self.tracking) selfTrack.vx = selfTrack.vy = 0;
       dirty = true;
     }
@@ -8647,7 +8957,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             tr = mmTrack();
             mates.set(id, tr);
           }
-          mmPush(tr, a.position.x, a.position.y, yawToScreenAngle(a.yaw ?? 0), now);
+          mmPush(tr, a.position.x, a.position.y, yawToScreenAngle(a.yaw ?? 0), now, a.seenAt);
         }
       };
       feed(props.group);
@@ -8685,13 +8995,22 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
     function draw() {
       // Not on every refresh of the monitor: each frame of this window also costs the game.
       // Standing still: only a look now and then, without asking for a frame.
-      nextDraw = painted ? setTimeout(() => raf = requestAnimationFrame(draw), MM_FRAME_MS - 1) : setTimeout(draw, 33);
+      // While the mouse turns the view: every frame is looked at, so that the arrow keeps up with it.
+      const turnsNow = view.busy(performance.now());
+      idle = !turnsNow && !painted;
+      if (turnsNow) raf = requestAnimationFrame(draw);
+      else nextDraw = painted ? setTimeout(() => raf = requestAnimationFrame(draw), MM_FRAME_MS - 1) : setTimeout(draw, 33);
       painted = false;
       const c = canvas.value;
       if (!c || !c.checkVisibility()) return;
       const now = performance.now();
-      const eps = props.rangeMeters * 100 / props.size / 7;
+      const eps = props.rangeMeters * 100 / props.size / 9;
+      // The place from the server alone goes its own way below the one that is shown.
+      if (selfTrack.rawx !== void 0) selfTrack.x = selfTrack.rawx, selfTrack.y = selfTrack.rawy;
+      if (Math.hypot(selfTrack.px - selfTrack.x, selfTrack.py - selfTrack.y) > MM_TELEPORT_UNITS) selfTrack.x = selfTrack.px, selfTrack.y = selfTrack.py;
       mmStep(selfTrack, now);
+      shown = selfTrack.a + view.angle(now);
+      if (selfTrack.init) walk.step(now, shown), walk.place(selfTrack);
       const animSelf = mmShifted(selfTrack, eps);
       let animMates = false;
       for (const tr of mates.values()) {
@@ -8703,8 +9022,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
         lastDrawable = drawable;
         dirty = true;
       }
-      const turning = mmTurned(selfTrack, 4e-3);
-      if (!(turning && props.rotate) && now - lastPaint < (turning ? 60 : MM_SLOW_MS)) return;
+      const turning = selfTrack.init && !(Math.abs(mmAngleDiff(drawnTurn ?? 9, shown)) < (props.rotate ? 4e-3 : 8e-3));
+      if (now - lastPaint < (turning && (turnsNow || props.rotate) ? 5.9 : MM_SLOW_MS - 4)) return;
       const dpr = window.devicePixelRatio || 1;
       const size = props.size;
       const W = Math.round(size * dpr);
@@ -8714,12 +9033,15 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
         dirty = true;
       }
       const flow = !!wp && props.self.online && now - lastFlow > 95;
-      if (!dirty && !animSelf && !animMates && !flow) return;
+      if (!dirty && !turning && !animSelf && !animMates && !flow) return;
       if (wp) lastFlow = now;
       dirty = false;
-      painted = turning && props.rotate;
+      painted = turning || animSelf || animMates;
       lastPaint = now;
       mmDrawn(selfTrack);
+      drawnTurn = shown;
+      // For scripts of mods that draw on top: what is shown now.
+      c.ccView = { rot: props.rotate ? -shown : 0, x: selfTrack.x, y: selfTrack.y };
       for (const tr of mates.values()) mmDrawn(tr);
       if (!ctx || ctxCanvas !== c) {
         ctx = c.getContext("2d");
@@ -8736,7 +9058,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       ctx.clip();
       ctx.fillStyle = "rgba(11, 9, 18, 0.85)";
       ctx.fillRect(0, 0, size, size);
-      const rot = props.rotate ? -selfTrack.a : 0;
+      const rot = props.rotate ? -shown : 0;
       const online = props.self.online && !!props.self.position && selfTrack.init;
       if (drawable && online) {
         const N = img.naturalWidth;
@@ -8921,7 +9243,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
         }
         ctx.save();
         ctx.translate(half, half);
-        ctx.rotate(props.rotate ? 0 : selfTrack.a);
+        ctx.rotate(props.rotate ? 0 : shown);
         ctx.beginPath();
         if (props.self.external && props.self.yaw == null) ctx.arc(0, 0, 6, 0, Math.PI * 2);
         else {
@@ -8996,6 +9318,8 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       draw();
     });
     onBeforeUnmount(() => {
+      offMouse?.();
+      offKeys?.();
       clearTimeout(nextDraw);
       if (raf !== null) cancelAnimationFrame(raf);
       raf = null;
@@ -9155,7 +9479,6 @@ const COLORABLE_WIDGETS = [
   { id: "rain", label: "Clawcoin rain" },
   { id: "tracker", label: "Quest tracker" },
   { id: "prime", label: "Prime Elder" },
-  { id: "group", label: "Group" },
   { id: "chat", label: "Clan chat" },
   { id: "notifications", label: "Popups" }
 ];
@@ -9609,6 +9932,7 @@ const state = /* @__PURE__ */ reactive({
   loading: false,
   error: "",
   loadedAt: 0,
+  autoError: "",
   lastEvent: null
 });
 let started = false;
@@ -9623,6 +9947,7 @@ async function refresh() {
       window.crackedClient.quests.achievements().catch(() => null)
     ]);
     state.quests = res.quests;
+    state.autoError = res.auto?.error || "";
     state.dailyResetsAt = res.dailyResetsAt;
     state.weeklyResetsAt = res.weeklyResetsAt;
     if (ach) state.achievements = ach.achievements;
@@ -9645,6 +9970,7 @@ function useQuests() {
     void refresh();
     setInterval(() => void refresh(), 6e4);
     window.crackedClient.quests.onEvent((ev) => {
+      if (ev.kind === "auto") return scheduleRefresh(200);
       state.lastEvent = { kind: ev.kind, questName: ev.questName ?? ev.name, questId: ev.questId ?? ev.achievementId, at: Date.now() };
       if (ev.kind === "progress" && typeof ev.questId === "number" && typeof ev.objective === "string") {
         const q = state.quests.find((x) => x.id === ev.questId);
@@ -10034,12 +10360,16 @@ const _sfc_main$4 = /* @__PURE__ */ defineComponent({
         e("div", { key: "bar", class: "qm-bar" }, [
           e("div", { class: "qm-tabs", role: "tablist" }, tabs.map((c) => e("button", { key: c.key, type: "button", role: "tab", class: "qm-tab", "aria-selected": view.value === c.key, onClick: () => view.value = c.key }, [c.label, e("span", { key: "n" }, String(c.key === "all" ? s.quests.filter((q) => q.status !== "claimed").length : countFor(c.key)))]))),
           e("div", { class: "qm-tools" }, [
+            e("button", { type: "button", class: "qm-tool qm-auto", "aria-pressed": !!st.s.general.questAutoClaim, title: "Claims the rewards of finished quests by itself", onClick: () => {
+              if (st.ready) st.s.general.questAutoClaim = !st.s.general.questAutoClaim;
+            } }, [e("span", null, "Auto claim"), e("i")]),
             e("button", { type: "button", class: "qm-tool", "aria-expanded": setOpen.value, onClick: () => setOpen.value = !setOpen.value }, [icon(QmSliders), e("span", null, "Tracker")]),
             e("button", { type: "button", class: "qm-tool", title: "Refresh", "aria-label": "Refresh", disabled: s.loading, onClick: () => void refresh2() }, [createVNode(RefreshCw, { size: 15, class: s.loading ? "animate-spin" : "" })])
           ])
         ]),
         setOpen.value ? trackerSettings() : null,
         s.error ? e("div", { key: "error", class: "qm-note bad", role: "alert" }, "The quests could not be loaded: " + s.error) : null,
+        st.s.general.questAutoClaim && s.autoError ? e("div", { key: "auto", class: "qm-note bad", role: "status" }, "Auto claim tries again. " + s.autoError) : null,
         message.value ? e("div", { key: "message", class: "qm-note" + (message.value.ok ? "" : " bad"), role: "status" }, message.value.text) : null,
         e("div", { key: "list", class: "qm-list" }, list)
       ]);

@@ -224,6 +224,7 @@ const _sfc_main$f = /* @__PURE__ */ defineComponent({
       if (!props.spec || !props.size) return null;
       const b = innerBox(props.spec, props.size);
       const st = { width: `${b.width}px`, zoom: String(b.zoom), overflow: "hidden" };
+      if (props.id === "server") Object.assign(st, { width: "max-content", minWidth: `${b.width}px` });
       if (props.spec.hAuto) st.maxHeight = `${b.height}px`;
       else st.height = `${b.height}px`;
       return st;
@@ -618,23 +619,74 @@ const _hoisted_2$b = {
 };
 const _hoisted_3$b = { class: "num text-white" };
 const _hoisted_4$9 = { class: "num" };
+const DAWN = 360, DUSK = 1080;
+/** Time of day (minutes) after `real` more minutes on a server where day and night last `day` and `night` real minutes. */
+function advanceClock(min, real, day, night) {
+  real %= day + night;
+  for (; ; ) {
+    const light = min >= DAWN && min < DUSK, rate = 720 / (light ? day : night), left = light ? DUSK - min : min < DAWN ? DAWN - min : 1440 + DAWN - min;
+    if (real * rate < left) return (min + real * rate) % 1440;
+    real -= left / rate;
+    min = light ? DUSK : DAWN;
+  }
+}
+const SunIcon = createLucideIcon("sun", [["circle", { cx: "12", cy: "12", r: "4", key: "a" }], ...["M12 2v2", "M12 20v2", "m4.93 4.93 1.41 1.41", "m17.66 17.66 1.41 1.41", "M2 12h2", "M20 12h2", "m6.34 17.66-1.41 1.41", "m19.07 4.93-1.41 1.41"].map((d) => ["path", { d, key: d }])]);
+const MoonIcon = createLucideIcon("moon", [["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z", key: "a" }]]);
+/** What the widget shows now: { time, night, left (real minutes to dusk or dawn), about }. */
+function clockNow(c, now) {
+  const min = advanceClock(c.min, Math.max(0, now - c.at) / 6e4, c.day, c.night), night = min < DAWN || min >= DUSK, m = Math.floor(min);
+  const left = (night ? min < DAWN ? DAWN - min : 1440 + DAWN - min : DUSK - min) * (night ? c.night : c.day) / 720;
+  return { time: String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), night, left, about: night ? !c.nightKnown : !c.dayKnown };
+}
+/** Drawn by hand, so it is a component of its own: the parent only tells it when the clock changes. */
+const ServerClockPart = _export_sfc(defineComponent({
+  __name: "ServerClockPart",
+  props: { clock: {} },
+  setup(__props) {
+    const props = __props, nowMs = ref(Date.now());
+    const clockTimer = setInterval(() => {
+      if (props.clock) nowMs.value = Date.now();
+    }, 1e3);
+    onBeforeUnmount(() => clearInterval(clockTimer));
+    const shown = computed(() => props.clock ? clockNow(props.clock, Math.max(nowMs.value, props.clock.at)) : null);
+    return () => {
+      const s = shown.value;
+      if (!s) return createBaseVNode("span", { key: "clock", "data-clock": "ask", class: "stat", style: { color: "rgba(255,255,255,.55)" }, title: "The time is read from the game's Status Report" }, [
+        createVNode(SunIcon, { class: "h-3.5 w-3.5 shrink-0", style: { color: "rgba(255,255,255,.4)" } }),
+        createBaseVNode("span", { class: "lbl" }, "press Tab for the time")
+      ]);
+      const soon = s.left <= 5, tint = s.night ? "#a5b4fc" : "#fcd34d", left = s.left < 1 ? "<1" : String(Math.round(s.left));
+      return createBaseVNode("span", {
+        key: "clock",
+        "data-clock": s.night ? "night" : "day",
+        class: "stat", style: { color: "rgba(255,255,255,.7)" },
+        title: s.about ? "Estimated: the length of day and night on this server is still being learned. Open Tab now and then." : "Time on this server"
+      }, [
+        createVNode(s.night ? MoonIcon : SunIcon, { class: "h-3.5 w-3.5 shrink-0", style: { color: tint } }),
+        createBaseVNode("b", { class: "num", style: { color: "#fff" } }, toDisplayString(s.time)),
+        createBaseVNode("span", { class: "lbl", style: soon ? { color: s.night ? "#fcd34d" : "#a5b4fc", opacity: 1, fontWeight: 700 } : {} }, (s.night ? "day in " : "night in ") + (s.about && s.left >= 1 ? "~" : "") + left + " min")
+      ]);
+    };
+  }
+}), [["__scopeId", "data-v-58e29727"]]);
 const _sfc_main$b = /* @__PURE__ */ defineComponent({
   __name: "ServerInfoWidget",
   props: {
-    server: {}
+    server: {},
+    clock: {}
   },
   setup(__props) {
     return (_ctx2, _cache2) => {
       return openBlock(), createElementBlock("div", {
         class: "box-border flex h-full w-full items-center gap-4 bg-steel-950/80 px-3 leading-none",
-        style: { "border": "1px solid var(--accent-border, rgba(196,181,253,0.18))", "box-shadow": "0 6px 18px rgba(0,0,0,0.5)" },
+        style: { "white-space": "nowrap", "border": "1px solid var(--accent-border, rgba(196,181,253,0.18))", "box-shadow": "0 6px 18px rgba(0,0,0,0.5)" },
         title: __props.server.name || ""
       }, [
-        createBaseVNode("span", _hoisted_2$b, [
+        __props.server.players === null ? (openBlock(), createElementBlock("i", { key: "p0", style: { display: "none" } })) : (openBlock(), createElementBlock("span", { key: "p1", ..._hoisted_2$b }, [
           createVNode(unref(Users), { class: "h-3.5 w-3.5 shrink-0 text-sky-300" }),
           createBaseVNode("b", _hoisted_3$b, toDisplayString(__props.server.players ?? 0) + toDisplayString(__props.server.max ? " / " + __props.server.max : ""), 1),
           _cache2[0] || (_cache2[0] = createBaseVNode("span", { class: "lbl" }, "online", -1))
-        ]),
+        ])),
         __props.server.staff === null ? createCommentVNode("", true) : (openBlock(), createElementBlock("span", {
           key: 0,
           class: normalizeClass(["stat", (__props.server.staff ?? 0) > 0 ? "text-amber-200" : "text-white/45"]),
@@ -645,7 +697,8 @@ const _sfc_main$b = /* @__PURE__ */ defineComponent({
           }, null, 8, ["class"]),
           createBaseVNode("b", _hoisted_4$9, toDisplayString(__props.server.staff ?? 0), 1),
           _cache2[1] || (_cache2[1] = createBaseVNode("span", { class: "lbl" }, "staff", -1))
-        ], 2))
+        ], 2)),
+        __props.clock === void 0 ? createCommentVNode("", true) : (openBlock(), createBlock(ServerClockPart, { key: "clock", clock: __props.clock }, null, 8, ["clock"]))
       ], 8, _hoisted_1$b);
     };
   }
@@ -971,7 +1024,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
     const fmMates = /* @__PURE__ */ new Map();
     watch(() => props.self, (s) => {
       if (!s || !s.position) return;
-      ccmmPush(fmSelf, s.position.x, s.position.y, s.external && s.yaw == null ? 0 : yawToScreenAngle(s.yaw ?? 0), performance.now());
+      ccmmPush(fmSelf, s.position.x, s.position.y, s.external && s.yaw == null ? 0 : yawToScreenAngle(s.yaw ?? 0), performance.now(), s.seenAt);
       if (s.external && !s.tracking) fmSelf.vx = fmSelf.vy = 0;
     }, { immediate: true });
     watch(() => [props.allies.group, props.allies.allies], ([group, allies]) => {
@@ -987,7 +1040,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
           tr = ccmmTrack();
           fmMates.set(id, tr);
         }
-        ccmmPush(tr, a.position.x, a.position.y, yawToScreenAngle(a.yaw ?? 0), now);
+        ccmmPush(tr, a.position.x, a.position.y, yawToScreenAngle(a.yaw ?? 0), now, a.seenAt);
       }
       for (const id of fmMates.keys()) if (!seen.has(id)) fmMates.delete(id);
       overDirty = true;
@@ -1837,7 +1890,7 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
       if (!online.value) return "Not in game";
       if (dead.value) return "Dinosaur is dead";
       if (info.value?.features && !info.value.features.setPrime) return "Disabled by admins";
-      if (!info.value?.primeEligible) return "Not eligible yet";
+      if (info.value?.primeMet === 10) return "Already prime, all 10 conditions are met";
       return null;
     });
     const aging = computed(() => info.value?.aging || null), frozen = computed(() => !!aging.value?.frozen);
@@ -1939,25 +1992,52 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
       ]);
     };
     const autoState = () => {
-      const g = st.s.general, a = aging.value, from = g.autoFreezeFrom;
+      const g = st.s.general, a = aging.value, from = 3;
       if (!g.autoFreeze) return null;
       if (!online.value || !a) return ["", "Waits until you are in game."];
       if (dead.value) return ["", "Waits for your next dinosaur."];
-      if (a.frozen) return ["ok", "Aging is frozen."];
+      const empty = info.value.auto?.empty, slots = empty?.length ? "Mutation slot " + empty.join(" and ") + " is still empty" : "";
+      if (a.frozen) return slots ? ["bad", slots + ". Resume the aging to insert it, then it freezes again by itself."] : ["ok", "Aging is frozen."];
+      if (a.grown && slots && a.entombs >= from) return [a.alpha > 0 ? "bad" : "", slots + (empty.includes(4) && !info.value.primeEligible ? ", slot 4 opens for prime dinosaurs" : "") + "." + (a.alpha > 0 ? " The stats are dropping: freezes as soon as it is in." : " Does not freeze before it is in.")];
       if (info.value.auto?.done) return ["", "Resumed by hand: this life is left alone. Switch it off and on to freeze again."];
-      if (from > 0 && a.entombs == null) return ["bad", "The server does not say how often this dinosaur was entombed. Choose \"Any life\" to use it anyway."];
-      if (from > 0 && a.entombs < from) return ["", "Not yet: this is entomb " + a.entombs + " of " + from + "."];
+      if (a.entombs == null) return ["bad", "The server does not say how often this dinosaur was entombed. It is not frozen by itself."];
+      if (a.entombs < from) return ["", "Not yet: this is entomb " + a.entombs + " of " + from + ". Freezes in the last one only."];
       if (info.value.auto?.error) return ["bad", info.value.auto.error];
-      return a.grown ? ["ok", "100% reached, freezing now."] : ["ok", "Ready: freezes at 100% growth, now at " + pct(growth.value) + "%."];
+      if (!a.grown) return ["ok", "Ready: needs 100% growth, now at " + pct(growth.value) + "%, and all 4 mutations."];
+      return ["ok", "Last entomb, all 4 mutations are in and not frozen: freezing now."];
+    };
+    const primeState = () => {
+      const i = info.value, p = i?.autoPrime;
+      if (!st.s.general.autoPrime) return null;
+      if (!online.value || !i) return ["", "Waits until you are in game."];
+      if (dead.value) return ["", "Waits for your next dinosaur."];
+      if (i.primeMet === 10 || p?.done) return ["ok", "Prime is set for this dinosaur."];
+      if (p?.error) return ["bad", p.error];
+      if (i.primeMet == null) return ["", "The server does not send the prime conditions yet."];
+      return ["ok", "Setting it now, " + i.primeMet + " of 10 conditions met."];
+    };
+    const primeBox = () => {
+      const g = st.s.general, s = primeState();
+      return e("div", { key: "auto-prime", class: "la-auto" + (g.autoPrime ? " on" : "") }, [
+        e("div", { key: "a", class: "la-line" }, [
+          e("div", null, [e("div", { class: "la-name", id: "la-prime-name" }, "Auto prime"), e("div", { class: "la-text" }, "Sets every dinosaur you enter with to prime right away, like the button on the site.")]),
+          e("button", { type: "button", class: "la-switch", id: "la-prime-switch", role: "switch", "aria-checked": !!g.autoPrime, "aria-labelledby": "la-prime-name", onClick: () => {
+            if (!st.ready) return;
+            g.autoPrime = !g.autoPrime;
+            clearTimeout(autoTimer);
+            autoTimer = setTimeout(load, 5e3);
+          } })
+        ]),
+        s ? e("div", { key: "c", class: "la-state " + s[0], role: "status" }, [e("i"), e("span", null, s[1])]) : null
+      ]);
     };
     const autoBox = () => {
       const g = st.s.general, s = autoState(), cost = g.autoFreeze ? g.autoFreezeMax ?? aging.value?.cost : aging.value?.cost;
       return e("div", { key: "auto", class: "la-auto" + (g.autoFreeze ? " on" : "") }, [
         e("div", { key: "a", class: "la-line" }, [
-          e("div", null, [e("div", { class: "la-name", id: "la-auto-name" }, "Auto freeze"), e("div", { class: "la-text" }, "Freezes by itself as soon as the last entomb reaches 100% growth. " + (cost ? "Pays up to " + money(cost) + ", once per life." : "Pays the price of the site, once per life."))]),
+          e("div", null, [e("div", { class: "la-name", id: "la-auto-name" }, "Auto freeze"), e("div", { class: "la-text" }, "Freezes the last entomb by itself once all 4 mutations are in, and again if the freeze is gone. " + (cost ? "Pays up to " + money(cost) + " each time." : "Pays the price of the site each time."))]),
           e("button", { type: "button", class: "la-switch", role: "switch", "aria-checked": !!g.autoFreeze, "aria-labelledby": "la-auto-name", onClick: () => setAuto(!g.autoFreeze) })
         ]),
-        g.autoFreeze ? e("div", { key: "b", class: "la-pick" }, [e("span", null, "Last entomb"), ...[[1, "1"], [2, "2"], [3, "3"], [0, "Any life"]].map(([n, label]) => e("button", { key: n, type: "button", class: "la-chip", "aria-pressed": g.autoFreezeFrom === n, title: n === 3 ? "After the third entomb all 16 mutation slots can be full" : "", onClick: () => g.autoFreezeFrom = n }, label))]) : null,
         s ? e("div", { key: "c", class: "la-state " + s[0], role: "status" }, [e("i"), e("span", null, s[1])]) : null
       ]);
     };
@@ -2000,6 +2080,7 @@ const _sfc_main$9 = /* @__PURE__ */ defineComponent({
             e("div", { key: "h2", class: "la-head" }, "Dinosaur"),
             row({ kind: "park", icon: Archive, name: "Park", text: "Saves it to your inventory. Stay still for " + PARK_HOLD_SECONDS + " seconds.", why: parkReason.value, label: "Park", working: parkRemaining.value > 0 ? "Stay still, " + parkRemaining.value + "s" : "Parking…" }),
             row({ kind: "prime", icon: Crown, name: "Set prime", text: "Marks all 10 prime conditions as met.", why: primeReason.value, label: "Set prime", working: "Asking the server…" }),
+            primeBox(),
             // Like on the site: only for carnivores, and only while the admins allow it.
             bd && bd.featureEnabled && bd.isCarnivore ? row({ kind: "bodyDrop", icon: Bone$1, name: "Body drop", text: "Spawns a corpse to eat next to you.", why: bodyDropReason.value, label: "Request", working: "Spawning…" }) : null,
             row({ kind: "slay", icon: Skull, cls: "is-danger", name: "Slay", text: "Kills your dinosaur instantly.", why: slayReason.value, label: "Slay", working: "Slaying…", confirm: "Your dinosaur dies and cannot be brought back." })
@@ -2033,7 +2114,7 @@ const _hoisted_17$2 = { class: "flex cursor-pointer items-center gap-1.5 text-[1
 /** Widgets that have something to show on this server ({ kind, den }). */
 function serverOffers(server, key) {
   if (server?.den) return key !== "prime";
-  return key === "minimap" || key === "vitals" || server?.kind === "yellowtones" && (key === "server" || key === "prime" || key === "group");
+  return key === "minimap" || key === "vitals" || key === "server" && !!server && server.kind !== "none" || server?.kind === "yellowtones" && (key === "prime" || key === "group");
 }
 /** Health can only be read where the server sends it. */
 function offeredVitals(all, self) {
@@ -2075,9 +2156,6 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       } },
       { key: "prime", label: "Prime Elder", get: () => st.s.overlay.showPrime !== false, set: (v) => {
         st.s.overlay.showPrime = v;
-      } },
-      { key: "group", label: "Group", get: () => st.s.overlay.showGroupStats !== false, set: (v) => {
-        st.s.overlay.showGroupStats = v;
       } },
       { key: "chat", label: "Clan chat", get: () => st.s.overlay.showChat, set: (v) => {
         st.s.overlay.showChat = v;
@@ -51585,10 +51663,6 @@ const SiteMapFrame = /* @__PURE__ */ defineComponent({
 });
 const ccText = (v) => v == null ? "\u2013" : (v / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const CoinIcon = () => createVNode("svg", { viewBox: "0 0 24 24", width: 14, height: 14, fill: "none", stroke: "var(--accent, #fcd34d)", "stroke-width": 2, style: { flexShrink: 0 } }, [createVNode("circle", { cx: 12, cy: 12, r: 9 }), createVNode("path", { d: "M15 9.5a4 4 0 1 0 0 5", "stroke-linecap": "round" })]);
-const GROUP_SAMPLE = [
-  { steamId: "a", name: "Raptor", stats: { health: 86, stamina: 62, growth: 74, hunger: 55, thirst: 91 } },
-  { steamId: "b", name: "Stego", stats: { health: 41, stamina: 100, growth: 100, hunger: 18, thirst: 67 } }
-];
 /** What each mutation does, in the words of the server's site. */
 const MUTATION_INFO = {
   "Hemomania": "Extra damage on bleeding targets (5%).",
@@ -52226,7 +52300,7 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
       else if (id === "chat") st.s.overlay.showChat = false;
       else if (id === "server") st.s.overlay.showServer = false;
       else if (id === "prime") st.s.overlay.showPrime = false;
-      else if (id === "group") st.s.overlay.showGroupStats = false;
+
       else if (id === "wallet") st.s.overlay.showWallet = false;
       else if (id === "rain") st.s.overlay.showRain = false;
       else if (id === "notifications") st.s.overlay.showNotifications = false;
@@ -52267,8 +52341,9 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     const showVitals = computed(() => st.s.overlay.showVitals && (mapSelf.value.online || edit.value));
     const visibleVitals = computed(() => offeredVitals(VITALS, live.self).filter((v) => st.s.overlay.vitals[v.key] !== false && (edit.value || !mapSelf.value.external || mapSelf.value[v.key] != null)));
     const onYellowtones = computed(() => !live.self.online && live.self.server?.kind === "yellowtones");
-    const showServer = computed(() => st.s.overlay.showServer && (live.self.online || onYellowtones.value && live.self.server.players != null || edit.value && (live.self.server?.den || onYellowtones.value)));
-    const serverInfo = computed(() => onYellowtones.value ? { name: live.self.server.name, players: live.self.server.players ?? "\u2013", max: live.self.server.max, staff: null } : live.server);
+    const showServer = computed(() => st.s.overlay.showServer && (live.self.online || live.self.server?.clock !== void 0 || onYellowtones.value && live.self.server.players != null || edit.value && serverOffers(live.self.server, "server")));
+    const serverInfo = computed(() => onYellowtones.value ? { name: live.self.server.name, players: live.self.server.players ?? (edit.value ? "\u2013" : null), max: live.self.server.max, staff: null } : live.self.online || live.self.server?.den && edit.value ? live.server : { name: live.self.server?.name, players: null, staff: null });
+    const serverTime = computed(() => live.self.server?.clock !== void 0 ? live.self.server.clock : edit.value ? null : void 0);
     const showWallet = computed(() => st.s.overlay.showWallet !== false && (live.self.online || edit.value && live.self.server?.den));
     const showRain = computed(() => st.s.overlay.showRain !== false && !!live.self.server?.den && (edit.value || live.self.online && !!runtime.value.rain));
     // Until it is moved: top centre.
@@ -52276,11 +52351,6 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
     const showNotifications = computed(() => st.s.overlay.showNotifications && serverOffers(live.self.server, "notifications") && (mode.value === "none" && mapSelf.value.online || edit.value));
     const notifUpwards = computed(() => st.s.overlay.placements.notifications.corner.startsWith("bottom"));
     const showPrime = computed(() => st.s.overlay.showPrime !== false && serverOffers(live.self.server, "prime") && (edit.value || !!mapSelf.value.dino));
-    const groupMates = computed(() => {
-      const l = (mapAllies.value.group || []).filter((m) => m && m.stats && !m.isDead).slice(0, 8);
-      return edit.value && !l.length ? GROUP_SAMPLE : l;
-    });
-    const showGroupStats = computed(() => st.s.overlay.showGroupStats !== false && serverOffers(live.self.server, "group") && groupMates.value.length > 0);
     const showTracker = computed(() => st.s.tracker.enabled && (live.self.online || edit.value && live.self.server?.den));
     const showChat = computed(() => st.s.overlay.showChat && (edit.value && live.self.server?.den || live.self.online && !!social.state.clan.info));
     return (_ctx2, _cache2) => {
@@ -52422,8 +52492,9 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
             }), {
               default: withCtx(() => [
                 createVNode(ServerInfoWidget, {
-                  server: serverInfo.value
-                }, null, 8, ["server"])
+                  server: serverInfo.value,
+                  clock: serverTime.value
+                }, null, 8, ["server", "clock"])
               ]),
               _: 1
             }, 16, ["accent", "colorable", "placement", "edit-mode", "zoom", "size-label"])) : createCommentVNode("", true),
@@ -52520,30 +52591,6 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
             }), {
               default: withCtx(() => [
                 createVNode(PrimeWidget, { dino: mapSelf.value.dino || PRIME_PREVIEW }, null, 8, ["dino"])
-              ]),
-              _: 1
-            }, 16, ["accent", "colorable", "placement", "edit-mode", "zoom", "size-label"])) : createCommentVNode("", true),
-            showGroupStats.value ? (openBlock(), createBlock(_sfc_main$f, mergeProps({
-              key: 10,
-              id: "group",
-              accent: accentFor("group"),
-              colorable: colorable.value,
-              label: "Group",
-              placement: unref(st).s.overlay.placements.group,
-              "edit-mode": edit.value,
-              zoom: unref(st).s.overlay.scale,
-              resizable: ""
-            }, boxOf("group"), {
-              "size-label": sizeLabel("group"),
-              onSave: save,
-              onGuides,
-              onColor: setColor,
-              onHide: hide,
-              onResizeStart: resizeStart,
-              onResize: resize
-            }), {
-              default: withCtx(() => [
-                createVNode(GroupWidget, { mates: groupMates.value }, null, 8, ["mates"])
               ]),
               _: 1
             }, 16, ["accent", "colorable", "placement", "edit-mode", "zoom", "size-label"])) : createCommentVNode("", true),

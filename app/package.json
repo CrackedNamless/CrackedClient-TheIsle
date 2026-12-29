@@ -1,7 +1,7 @@
 {
   "name": "crackedclient-theisle",
   "productName": "CrackedClient-TheIsle",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "CrackedClient-TheIsle: overlay with map, minimap and vitals for The Isle: Evrima, with voice on The Dino Den.",
   "private": true,
   "main": "./out/main/index.js",

@@ -1,0 +1,12 @@
+// How far the drawn marker is from where the player really is, old build against new. Usage: node test-livelier.mjs <SocialHub.js>...
+import fs from "node:fs";
+const cut = (s) => { const i = s.indexOf("const MM_TELEPORT_UNITS"), j = s.indexOf("function mmReadWaypoint"); return new Function(s.slice(i, j) + "; return { mmTrack, mmPush, mmStep };")(); };
+const D = 1 / 60 * 1000; let bad = 0;
+// A walk like in the game: runs, bends, sharp turns, stops. 10 m/s = 1000 units a second.
+const walk = (() => { const p = []; let x = 0, y = 0, d = 0, v = 0, seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; let until = 0, turn = 0, want = 1; for (let t = 0; t < 240e3; t += D) { if (t >= until) { until = t + 2000 + rnd() * 9000; const r = rnd(); want = r < 0.2 ? 0 : 0.5 + rnd() * 0.6; turn = r > 0.75 ? 0 : (rnd() - 0.5) * 0.5; if (r > 0.75) d += (rnd() - 0.5) * 3; } v += (want - v) * 0.05; d += turn * D / 1000; x += Math.cos(d) * v * D; y += Math.sin(d) * v * D; p.push([x, y, v]); } return p; })();
+for (const every of [250, 1000, 2000, 3000]) { const res = process.argv.slice(2).map((file) => { const m = cut(fs.readFileSync(file, "utf8")), tr = m.mmTrack(); let next = 0, seed = 3, sent = null, id = 0, px, py, jerk = 0, n = 0, back = 0, moving = 0; const off = []; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  walk.forEach(([x, y, v], i) => { const t = i * D; if (t >= next) { next += every * (0.9 + 0.2 * rnd()); if (!sent || Math.hypot(x - sent[0], y - sent[1]) > 5 || t - sent[2] > 5000) { sent = [x, y, t]; m.mmPush(tr, x, y, 0, t, ++id); } } m.mmStep(tr, t);
+    if (t > 8000) { off.push(Math.hypot(tr.x - x, tr.y - y)); const dx = tr.x - px, dy = tr.y - py, q = walk[i - 1]; const ux = x - q[0], uy = y - q[1]; if (v > 0.3) { moving++; if (dx * ux + dy * uy < 0) back++; } jerk = Math.max(jerk, Math.hypot(dx, dy)); } px = tr.x; py = tr.y; });
+  off.sort((a, b) => a - b); return { mean: off.reduce((s, v) => s + v, 0) / off.length / 100, p95: off[off.length * 0.95 | 0] / 100, back: back / moving * 100, jump: jerk / 100 }; });
+  res.forEach((r, i) => console.log(`message every ${every} ms`.padEnd(24), process.argv[i + 2].slice(-28).padEnd(29), `mean ${r.mean.toFixed(1)} m | 95% under ${r.p95.toFixed(1)} m | frames going back ${r.back.toFixed(1)}% | biggest step ${r.jump.toFixed(2)} m`)); if (res[1] && !(res[1].mean < res[0].mean * 0.6)) bad++; }
+console.log(bad ? "FAILED " + bad : "ALL PASS");

@@ -6,7 +6,7 @@ const rep = (a, b) => { const c = t.split(a).length - 1; if (c !== 1) throw new 
 const cut = (a, b, by) => { const i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0 || t.indexOf(a, i + 1) >= 0) throw new Error("liveui: not found: " + a.slice(0, 80)); t = t.slice(0, i) + by + t.slice(j); };
 
 open("out/main/index.js");
-rep("    favFriends: []\n", "    favFriends: [],\n    autoFreeze: false,\n    autoFreezeFrom: 3,\n    autoFreezeMax: null\n");
+rep("    favFriends: []\n", "    favFriends: [],\n    autoFreeze: false,\n    autoFreezeMax: null\n");
 rep('  pauseGrowth: "pause-growth"\n', '  pauseGrowth: "pause-growth",\n  freezeAging: "freeze-aging"\n');
 rep('  pauseGrowth: "growth toggled"\n', '  pauseGrowth: "growth toggled",\n  freezeAging: "aging toggled"\n');
 rep("body: JSON.stringify(kind === \"pauseGrowth\" ? { pause: opts.pause } : {})\n", "body: JSON.stringify(kind === \"pauseGrowth\" ? { pause: opts.pause } : kind === \"freezeAging\" ? { freeze: opts.freeze === true } : {}),\n      signal: AbortSignal.timeout(3e4)\n");
@@ -33,6 +33,8 @@ function agingOf(d) {
 }
 /** One life of one dinosaur: another one after every entomb. */
 const lifeKey = (d, entombs) => require("node:crypto").createHash("sha1").update([d.uniqueId || d.dinoClass, entombs, ...inherited(d)].join("|")).digest("hex").slice(0, 16);
+/** After the third entomb no further group of mutations opens: that life is the last one. */
+const LAST_ENTOMB = 3;
 /** Freezes the aging at 100% growth of the last entomb. It costs Clawcoins: once per life, never above the price seen when it was switched on, never again after resuming by hand. */
 class AutoFreeze {
   key = null;
@@ -99,13 +101,13 @@ class AutoFreeze {
       const a = agingOf(d), key = this.key = lifeKey(d, a.entombs);
       if (a.frozen) return this.handled(key);
       if (this.list().includes(key)) return;
-      if (g.autoFreezeFrom > 0 && !(a.entombs >= g.autoFreezeFrom)) return;
+      if (!(a.entombs >= LAST_ENTOMB)) return;
       if (this.triedKey !== key) {
         this.triedKey = key;
         this.tries = 0;
         this.error = "";
       }
-      if (this.tries >= 5) return;
+      if (this.tries >= 5 && Date.now() < this.restUntil) return;
       if (!flag(await features(), "liveDino.freezeAging")) {
         this.error = "Freezing is switched off on the server";
         return;
@@ -121,14 +123,15 @@ class AutoFreeze {
         return;
       }
       // Switched off while the server was answering.
-      if (!settings.get().general.autoFreeze) return;
+      if (!settings.get().general.autoFreeze || this.list().some((k) => k === "paid:" + key || k === "off:" + key)) return;
       const r = await runDinoAction("freezeAging", { freeze: true });
       if (r.ok) {
         this.handled(key);
         this.tell("Aging frozen", \`100% growth reached\${a.entombs ? \` after entomb \${a.entombs}\` : ""}. Cost \${a.cost.toLocaleString("en-US")} CC.\`);
         return;
       }
-      if (++this.tries === 1 || this.tries === 5) this.tell("Aging not frozen", this.tries === 5 ? \`\${r.message}. Tried 5 times, stopped.\` : \`\${r.message}. Trying again.\`);
+      if (++this.tries >= 5) this.restUntil = Date.now() + 3e5;
+      if (this.tries === 1 || this.tries === 5) this.tell("Aging not frozen", this.tries === 5 ? \`\${r.message}. Tried 5 times, now trying every 5 minutes.\` : \`\${r.message}. Trying again.\`);
       this.error = r.message;
     } catch (e) {
       this.nextAt = Date.now() + 15e3;
@@ -146,7 +149,7 @@ save();
 
 open("out/renderer/assets/SocialHub-Bs_qHbVL.js");
 rep('        case "friend:changed":\n          if (ev.reason.startsWith("hotkey:")) {', '        case "client:notice":\n          notify({ kind: "info", title: ev.title, body: ev.body }, 12e3);\n          break;\n        case "friend:changed":\n          if (ev.reason.startsWith("hotkey:")) {');
-rep("    shareGroupStats: true\n", "    shareGroupStats: true,\n    autoFreeze: false,\n    autoFreezeFrom: 3,\n    autoFreezeMax: null\n");
+rep("    shareGroupStats: true\n", "    shareGroupStats: true,\n    autoFreeze: false,\n    autoFreezeMax: null\n");
 save();
 
 open("out/renderer/assets/overlay-R-SB6i0q.js");
@@ -251,14 +254,14 @@ cut("    function armSlay() {", "const QuickActions = ", `    function dropAsk()
       ]);
     };
     const autoState = () => {
-      const g = st.s.general, a = aging.value, from = g.autoFreezeFrom;
+      const g = st.s.general, a = aging.value, from = 3;
       if (!g.autoFreeze) return null;
       if (!online.value || !a) return ["", "Waits until you are in game."];
       if (dead.value) return ["", "Waits for your next dinosaur."];
       if (a.frozen) return ["ok", "Aging is frozen."];
       if (info.value.auto?.done) return ["", "Resumed by hand: this life is left alone. Switch it off and on to freeze again."];
-      if (from > 0 && a.entombs == null) return ["bad", "The server does not say how often this dinosaur was entombed. Choose \\"Any life\\" to use it anyway."];
-      if (from > 0 && a.entombs < from) return ["", "Not yet: this is entomb " + a.entombs + " of " + from + "."];
+      if (a.entombs == null) return ["bad", "The server does not say how often this dinosaur was entombed. It is not frozen by itself."];
+      if (a.entombs < from) return ["", "Not yet: this is entomb " + a.entombs + " of " + from + ". Freezes in the last one only."];
       if (info.value.auto?.error) return ["bad", info.value.auto.error];
       return a.grown ? ["ok", "100% reached, freezing now."] : ["ok", "Ready: freezes at 100% growth, now at " + pct(growth.value) + "%."];
     };
@@ -269,7 +272,6 @@ cut("    function armSlay() {", "const QuickActions = ", `    function dropAsk()
           e("div", null, [e("div", { class: "la-name", id: "la-auto-name" }, "Auto freeze"), e("div", { class: "la-text" }, "Freezes by itself as soon as the last entomb reaches 100% growth. " + (cost ? "Pays up to " + money(cost) + ", once per life." : "Pays the price of the site, once per life."))]),
           e("button", { type: "button", class: "la-switch", role: "switch", "aria-checked": !!g.autoFreeze, "aria-labelledby": "la-auto-name", onClick: () => setAuto(!g.autoFreeze) })
         ]),
-        g.autoFreeze ? e("div", { key: "b", class: "la-pick" }, [e("span", null, "Last entomb"), ...[[1, "1"], [2, "2"], [3, "3"], [0, "Any life"]].map(([n, label]) => e("button", { key: n, type: "button", class: "la-chip", "aria-pressed": g.autoFreezeFrom === n, title: n === 3 ? "After the third entomb all 16 mutation slots can be full" : "", onClick: () => g.autoFreezeFrom = n }, label))]) : null,
         s ? e("div", { key: "c", class: "la-state " + s[0], role: "status" }, [e("i"), e("span", null, s[1])]) : null
       ]);
     };
