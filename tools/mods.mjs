@@ -3,10 +3,10 @@ import fs from "node:fs"; import path from "node:path";
 const f = path.join(process.argv[2], "out/main/index.js"); let t = fs.readFileSync(f, "utf8");
 const rep = (a, b) => { const c = t.split(a).length - 1; if (c !== 1) throw new Error(`mods: expected 1, found ${c}: ${a.slice(0, 80)}`); t = t.replace(a, () => b); };
 rep('const PRELOAD = path.join(__dirname, "../preload/index.js");', String.raw`const MOD_MAX = 512 * 1024;
-/** Scripts of mods. Off in the published client: there a mod only changes the looks. */
-const MOD_CODE = false;
+/** Scripts of mods (.js next to the .css). They run with the rights of the page they are put in. */
+const MOD_CODE = true;
 const MOD_PARTS = ["app", "overlay", "map", "ytmap"];
-/** Mods of the user: <client>/mods/<name>/ with app, overlay, map (The Dino Den) or ytmap (Yellowtones) .css. Nothing from the network. A folder starting with "_" is off. New, changed and removed mods are noticed while running. */
+/** Mods of the user: <client>/mods/<name>/ with app, overlay, map (The Dino Den) or ytmap (Yellowtones) .css and .js. None comes with the client. A folder starting with "_" is off. New, changed and removed mods are noticed while running. */
 const mods = {
   dir: () => path.join(path.dirname(process.execPath), "mods"),
   told: new Set(),
@@ -188,4 +188,18 @@ rep("this.view.webContents.insertCSS(YT_MAP_CSS + GROUP_CSS).catch(", 'mods.put(
 rep('    { label: "Check for updates", click: () => void selfUpdate.check(true) },\n', '    { label: "Check for updates", click: () => void selfUpdate.check(true) },\n    { label: "Open mods folder" + (mods.names().length ? " (" + mods.names().join(", ").slice(0, 60) + ")" : ""), click: () => mods.open() },\n');
 rep("  wireEvents();\n  if (!process.env.CRACKED_HEADLESS) {\n", "  wireEvents();\n  mods.start();\n  if (!process.env.CRACKED_HEADLESS) {\n");
 rep('startMinimized || process.argv.includes("--updated")) {', 'startMinimized || process.argv.some((a) => a === "--updated" || a.startsWith("--at="))) {');
-fs.writeFileSync(f, t); console.log("mods ok");
+rep("function registerIpc() {\n", String.raw`function registerIpc() {
+  // For scripts of mods: the points of the live map of the server the user plays on. null = none to show.
+  electron.ipcMain.handle("mods:points", async () => {
+    const server = denHub.server();
+    if (!live.self.online || !server) return null;
+    const res = await electron.session.fromPartition("persist:den-site").fetch(HUB_ORIGIN + "/map/page.json?server=" + server, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(1e4) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const j = await res.json();
+    return Array.isArray(j?.points) ? j.points : null;
+  });
+`);
+fs.writeFileSync(f, t);
+const pre = path.join(process.argv[2], "out/preload/index.js"), expose = 'electron.contextBridge.exposeInMainWorld("crackedClient", api);'; let p = fs.readFileSync(pre, "utf8");
+if (p.split(expose).length !== 2) throw new Error("mods: preload not found once");
+fs.writeFileSync(pre, p.replace(expose, () => 'api.mods = { points: () => electron.ipcRenderer.invoke("mods:points") };\n' + expose)); console.log("mods ok");

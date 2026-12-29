@@ -3630,10 +3630,10 @@ class Profile extends node_events.EventEmitter {
 }
 const profile = new Profile();
 const MOD_MAX = 512 * 1024;
-/** Scripts of mods. Off in the published client: there a mod only changes the looks. */
-const MOD_CODE = false;
+/** Scripts of mods (.js next to the .css). They run with the rights of the page they are put in. */
+const MOD_CODE = true;
 const MOD_PARTS = ["app", "overlay", "map", "ytmap"];
-/** Mods of the user: <client>/mods/<name>/ with app, overlay, map (The Dino Den) or ytmap (Yellowtones) .css. Nothing from the network. A folder starting with "_" is off. New, changed and removed mods are noticed while running. */
+/** Mods of the user: <client>/mods/<name>/ with app, overlay, map (The Dino Den) or ytmap (Yellowtones) .css and .js. None comes with the client. A folder starting with "_" is off. New, changed and removed mods are noticed while running. */
 const mods = {
   dir: () => path.join(path.dirname(process.execPath), "mods"),
   told: new Set(),
@@ -4604,10 +4604,12 @@ const shield = {
   },
   release() {
     if (overlayMode !== "none" || !overlayWin || overlayWin.isDestroyed()) return;
-    // Straight to the game: "blur" alone brings up whatever window is next.
-    if (!gameWindow.focusGame()) overlayWin.blur();
     overlayWin.setIgnoreMouseEvents(true);
+    // This brings up whatever window is next, so the game has to come after it: otherwise it loses the focus and the overlay hides.
     overlayWin.setFocusable(false);
+    if (!gameWindow.focusGame()) setTimeout(() => {
+      if (overlayMode === "none" && !this.timer) gameWindow.focusGame();
+    }, 100);
   }
 };
 function focusPanel() {
@@ -4846,6 +4848,15 @@ function applyLoginItem(s) {
   }
 }
 function registerIpc() {
+  // For scripts of mods: the points of the live map of the server the user plays on. null = none to show.
+  electron.ipcMain.handle("mods:points", async () => {
+    const server = denHub.server();
+    if (!live.self.online || !server) return null;
+    const res = await electron.session.fromPartition("persist:den-site").fetch(HUB_ORIGIN + "/map/page.json?server=" + server, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(1e4) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const j = await res.json();
+    return Array.isArray(j?.points) ? j.points : null;
+  });
   electron.ipcMain.handle("app:info", () => ({ version: electron.app.getVersion(), platform: process.platform, packaged: electron.app.isPackaged }));
   electron.ipcMain.handle("shell:open", (_e, url) => {
     if (/^https?:\/\//i.test(String(url))) return electron.shell.openExternal(url);

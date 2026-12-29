@@ -30,6 +30,14 @@ if (relay) {
   const main = path.join(REPO, "app/out/main/index.js"); fs.writeFileSync(main, fs.readFileSync(main, "utf8").replaceAll(relay, ""));
   for (const f of files) { const t = fs.readFileSync(f, "latin1"); if (hidden.some((h) => t.includes(h))) throw new Error("the relay address is still in " + f); }
 }
+// The mods of this PC (mods/<name>/) are never published: not their folders, not their contents.
+const own = fs.existsSync("mods") ? fs.readdirSync("mods", { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [], under = (d) => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !/[\\/]\.git([\\/]|$)/.test(f.parentPath)).map((f) => path.join(f.parentPath, f.name));
+const texts = own.flatMap((n) => under(path.join("mods", n))).map((f) => fs.readFileSync(f)).filter((b) => b.length > 40);
+for (const f of [...under(REPO), ...under("stage")]) {
+  if (path.relative(f.startsWith(REPO) ? REPO : "stage", f).split(path.sep).slice(0, -1).some((d) => own.includes(d) || d === "LOCALE")) throw new Error("a mod of this PC would be published: " + f);
+  const b = fs.readFileSync(f); if (texts.some((t) => b.includes(t))) throw new Error("the text of a mod of this PC would be published: " + f);
+}
+console.log("own mods kept out:", own.join(", ") || "none");
 if (dry) { console.log("dry run: nothing published"); process.exit(0); }
 const git = (...a) => run("git", ["-C", REPO, ...a]);
 git("add", "-A"); if (out("git", ["-C", REPO, "status", "--porcelain"])) git("commit", "-q", "-m", `Version ${version}${notes ? "\n\n" + notes : ""}\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>`);

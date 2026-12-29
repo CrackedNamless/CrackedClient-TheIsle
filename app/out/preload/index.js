@@ -130,4 +130,5 @@ const api = {
     onGate: (cb) => on("update:gate", cb)
   }
 };
+api.mods = { points: () => electron.ipcRenderer.invoke("mods:points") };
 electron.contextBridge.exposeInMainWorld("crackedClient", api);

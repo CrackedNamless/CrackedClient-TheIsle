@@ -7,7 +7,7 @@ fs.appendFileSync(D + "/out/main/index.js", `
 try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS) throw new Error("not headless");
   let front = "game", through = true, log = [], stubborn = 0; const t0 = () => Date.now();
   gameWindow.focusGame = () => { front = "game"; log.push(["game", t0()]); return true; }; gameWindow.forceForeground = () => { if (stubborn-- > 0) return false; front = "panel"; return true; };
-  overlayWin.focus = () => {}; overlayWin.blur = () => { front = "other"; }; overlayWin.setFocusable = () => {}; const real = overlayWin.setIgnoreMouseEvents.bind(overlayWin); overlayWin.setIgnoreMouseEvents = (v) => { through = v; real(v); };
+  overlayWin.focus = () => {}; overlayWin.blur = () => { front = "other"; }; overlayWin.setFocusable = (v) => { if (!v) front = "other"; }; /* as Electron does on Windows: it brings up the next window */ const real = overlayWin.setIgnoreMouseEvents.bind(overlayWin); overlayWin.setIgnoreMouseEvents = (v) => { through = v; real(v); };
   gameWindow.state = { found: true, foreground: true, bounds: { x: -1920, y: 0, width: 1920, height: 1080 } }; settings.patch("overlay", { enabled: true }); syncOverlay();
   const js = (c) => overlayWin.webContents.executeJavaScript(c), esc = "key:" + (UiohookKey.Escape ?? 1);
   const mouse = (down) => { hotkeys.lastMouseAt = t0(); down ? hotkeys.pressed.add("mouse:1") : hotkeys.pressed.delete("mouse:1"); }, mine = () => front === "panel" && !through, his = () => front === "game" && through;

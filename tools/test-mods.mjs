@@ -3,7 +3,7 @@ import fs from "node:fs"; import path from "node:path"; import { spawn, execFile
 process.chdir(path.join(path.dirname(path.resolve(process.argv[1])), ".."));
 let bad = 0; const ok = (c, m) => { console.log(c ? "PASS" : "FAIL", m); if (!c) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const src = fs.readFileSync("src/out/main/index.js", "utf8"), a = src.indexOf("const MOD_MAX"), b = src.indexOf("const PRELOAD =", a), CODE = src.includes("\nconst MOD_CODE = true;\n");
-console.log("scripts of mods:", CODE ? "on (local build)" : "off (published build)");
+console.log("scripts of mods:", CODE ? "on" : "off");
 const lib = new Function("path", "fs", "process", "electron", "console", src.slice(a, b) + "return mods;")(path, fs, process, {}, { log() {} });
 for (const [css, no] of [["a{color:red}", 0], ["a{background:url(data:image/png;base64,AA)}", 0], ["a{background:url( 'data:x' )}", 0], ['a::after{content:"\\201C"}', 0], ["@import 'x.css';", 1], ["a{background:url(https://x.y/z)}", 1], ["a{background:url( \"//x.y\")}", 1], ["a{background:\\75rl(https://x.y)}", 1], ["a{background:u/**/rl(https://x.y)}", 1], ["@\\69mport 'x';", 1], ['a{background:image-set("https://x.y" 1x)}', 1]]) ok(!!lib.refuse(css) === !!no, (no ? "refused: " : "allowed: ") + css);
 const M = "stage/mods", PROF = path.resolve("tmp/modprof"), PORT = 9341; if (fs.existsSync(M)) fs.rmdirSync(M); // only when empty

@@ -42,10 +42,12 @@ const shield = {
   },
   release() {
     if (overlayMode !== "none" || !overlayWin || overlayWin.isDestroyed()) return;
-    // Straight to the game: "blur" alone brings up whatever window is next.
-    if (!gameWindow.focusGame()) overlayWin.blur();
     overlayWin.setIgnoreMouseEvents(true);
+    // This brings up whatever window is next, so the game has to come after it: otherwise it loses the focus and the overlay hides.
     overlayWin.setFocusable(false);
+    if (!gameWindow.focusGame()) setTimeout(() => {
+      if (overlayMode === "none" && !this.timer) gameWindow.focusGame();
+    }, 100);
   }
 };
 function focusPanel() {
