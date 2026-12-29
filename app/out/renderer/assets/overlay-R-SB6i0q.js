@@ -50397,12 +50397,13 @@ const _sfc_main$6 = /* @__PURE__ */ defineComponent({
       scene = new Scene();
       addSkinSceneLights(scene);
       camera = new PerspectiveCamera(VIEW_CAMERA.fov, w / h, 0.1, 100);
-      camera.position.set(...VIEW_CAMERA.position);
+      const back = Math.max(1, 1.5 / (w / h));
+      camera.position.set(...VIEW_CAMERA.position.map((v, i) => VIEW_CAMERA.target[i] + (v - VIEW_CAMERA.target[i]) * back));
       controls = new OrbitControls(camera, canvas);
       controls.enablePan = false;
       controls.enableZoom = true;
       controls.minDistance = 1.4;
-      controls.maxDistance = 8;
+      controls.maxDistance = 12;
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.autoRotate = true;
@@ -50480,7 +50481,7 @@ const _sfc_main$6 = /* @__PURE__ */ defineComponent({
 });
 const _hoisted_1$5 = {
   class: "panel relative flex w-[1080px] max-w-[94vw] flex-col animate-fade-in",
-  style: { "height": "84vh" }
+  style: { "height": "84vh", "width": "1280px" }
 };
 const _hoisted_2$5 = { class: "flex items-start justify-between gap-4 p-5 pb-3" };
 const _hoisted_3$5 = { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" };
@@ -50495,13 +50496,14 @@ const _hoisted_9$1 = {
 };
 const _hoisted_10$1 = {
   key: 2,
-  class: "grid min-h-0 flex-1 gap-5 px-5 pb-5 lg:grid-cols-[minmax(0,1fr)_360px]"
+  class: "grid min-h-0 flex-1 gap-5 px-5 pb-5",
+  style: { "grid-template-columns": "minmax(0,1fr) minmax(0,1.32fr)", "grid-template-rows": "minmax(0,1fr)" }
 };
 const _hoisted_11$1 = {
   class: "relative min-h-0 overflow-hidden bg-black/35",
   style: { "border": "1px solid rgba(196,181,253,0.15)" }
 };
-const _hoisted_12$1 = { class: "flex min-h-0 flex-col overflow-y-auto" };
+const _hoisted_12$1 = { class: "flex min-h-0 flex-col" };
 const _hoisted_13$1 = { class: "text-[9px] font-bold uppercase tracking-[0.18em] text-emerald-400/50" };
 const _hoisted_14$1 = { class: "mt-0.5 text-2xl font-bold leading-tight text-white" };
 const _hoisted_15$1 = { class: "mt-3 flex items-baseline justify-between" };
@@ -50514,7 +50516,7 @@ const _hoisted_21 = {
   key: 0,
   class: "mt-3 flex flex-wrap gap-1"
 };
-const _hoisted_22 = { class: "mt-auto pt-5" };
+const _hoisted_22 = { class: "mt-auto pt-3" };
 const _hoisted_23 = ["disabled"];
 const _hoisted_24 = { key: 1 };
 const _hoisted_25 = {
@@ -50604,7 +50606,8 @@ const _hoisted_75 = ["disabled"];
 const _sfc_main$5 = /* @__PURE__ */ defineComponent({
   __name: "InventoryPanel",
   props: {
-    self: {}
+    self: {},
+    cc: {}
   },
   emits: ["close"],
   setup(__props, { emit: __emit }) {
@@ -50628,6 +50631,12 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
     const sort = ref("updated");
     const onlyMatching = ref(true);
     const selectedDino = ref(null);
+    const mutEdit = ref(false);
+    watch(() => selectedDino.value?.id, () => mutEdit.value = false);
+    function mutationsChanged(id, mutationData) {
+      dinos.value = dinos.value.map((d) => d.id === id ? { ...d, mutationData } : d);
+      if (selectedDino.value?.id === id) selectedDino.value = { ...selectedDino.value, mutationData };
+    }
     const visibleDinos = computed(() => {
       if (!onlyMatching.value || !liveClass.value) return dinos.value;
       const lc = norm(liveClass.value);
@@ -50831,7 +50840,7 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                 growth: selectedDino.value.growth,
                 class: "absolute inset-0"
               }, null, 8, ["dinosaur-class", "skin-data", "growth"])),
-              _cache2[18] || (_cache2[18] = createBaseVNode("div", { class: "pointer-events-none absolute bottom-3 left-0 right-0 text-center text-[10px] text-white/30" }, "Drag to rotate · scroll to zoom", -1))
+              createVNode(ParkedStage, { dino: selectedDino.value }, null, 8, ["dino"])
             ]),
             createBaseVNode("div", _hoisted_12$1, [
               createBaseVNode("button", {
@@ -50842,52 +50851,16 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                 createVNode(unref(ArrowLeft), { class: "h-3.5 w-3.5" }),
                 _cache2[19] || (_cache2[19] = createTextVNode(" Back to list", -1))
               ]),
-              createBaseVNode("p", _hoisted_13$1, toDisplayString(displayClass(selectedDino.value.dinosaurClass)) + " · #" + toDisplayString(selectedDino.value.uniqueID.slice(-6).toUpperCase()), 1),
-              createBaseVNode("h3", _hoisted_14$1, toDisplayString(selectedDino.value.customName || selectedDino.value.dinosaurName || displayClass(selectedDino.value.dinosaurClass)), 1),
-              createBaseVNode("div", _hoisted_15$1, [
-                _cache2[21] || (_cache2[21] = createBaseVNode("span", { class: "text-xs uppercase tracking-wider text-white/40" }, "Growth", -1)),
-                createBaseVNode("span", _hoisted_16$1, [
-                  createTextVNode(toDisplayString(Math.round(selectedDino.value.growth * 100)), 1),
-                  _cache2[20] || (_cache2[20] = createBaseVNode("span", { class: "text-xs text-emerald-400/50" }, "%", -1))
-                ])
+              mutEdit.value ? (openBlock(), createBlock(MutationEditor, {
+                key: "mu" + selectedDino.value.id,
+                dino: selectedDino.value,
+                cc: __props.cc,
+                onClose: () => mutEdit.value = false,
+                onChanged: mutationsChanged
+              }, null, 8, ["dino", "cc"])) : (openBlock(), createElementBlock(Fragment, { key: "info" }, [
+              createBaseVNode("div", { key: selectedDino.value.id, class: "min-h-0 flex-1 overflow-y-auto", style: { "padding-right": "12px" } }, [
+                createVNode(ParkedInfo, { dino: selectedDino.value, onEdit: () => mutEdit.value = true }, null, 8, ["dino"])
               ]),
-              createBaseVNode("div", _hoisted_17$1, [
-                createBaseVNode("div", {
-                  class: "h-full bg-gradient-to-r from-emerald-500/70 to-emerald-300",
-                  style: normalizeStyle({ width: `${Math.min(100, selectedDino.value.growth * 100)}%` })
-                }, null, 4)
-              ]),
-              createBaseVNode("div", _hoisted_18$1, [
-                (openBlock(), createElementBlock(Fragment, null, renderList(vitals, (v) => {
-                  return createBaseVNode("div", {
-                    key: v.key,
-                    class: "border border-white/[0.05] bg-white/[0.02] p-2"
-                  }, [
-                    createBaseVNode("div", _hoisted_19$1, [
-                      (openBlock(), createBlock(resolveDynamicComponent(v.icon), {
-                        class: normalizeClass(["h-3 w-3", v.cls])
-                      }, null, 8, ["class"])),
-                      createBaseVNode("span", {
-                        class: normalizeClass(["text-[10px] font-bold tabular-nums", v.cls])
-                      }, toDisplayString(Math.round(selectedDino.value[v.key] * 100)), 3)
-                    ]),
-                    createBaseVNode("div", _hoisted_20, [
-                      createBaseVNode("div", {
-                        class: normalizeClass(["h-full", v.bar]),
-                        style: normalizeStyle({ width: `${Math.min(100, selectedDino.value[v.key] * 100)}%` })
-                      }, null, 6)
-                    ])
-                  ]);
-                }), 64))
-              ]),
-              selectedDino.value.perks.length ? (openBlock(), createElementBlock("div", _hoisted_21, [
-                (openBlock(true), createElementBlock(Fragment, null, renderList(selectedDino.value.perks, (p) => {
-                  return openBlock(), createElementBlock("span", {
-                    key: p.id,
-                    class: "border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300"
-                  }, toDisplayString(p.type), 1);
-                }), 128))
-              ])) : createCommentVNode("", true),
               createBaseVNode("div", _hoisted_22, [
                 createBaseVNode("div", {
                   class: normalizeClass(["mb-2 flex items-center gap-2 text-xs", dinoBlock(selectedDino.value) ? "text-amber-300/80" : "text-emerald-300/80"])
@@ -50914,6 +50887,7 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                   createTextVNode(".")
                 ], -1))
               ])
+              ], 64))
             ])
           ])) : selectedSkin.value ? (openBlock(), createElementBlock("div", _hoisted_25, [
             createBaseVNode("div", {
@@ -51084,7 +51058,8 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                           "skin-data": d.skinData,
                           class: "absolute inset-0 p-2 transition duration-300 group-hover:scale-[1.04]"
                         }, null, 8, ["dinosaur-class", "skin-data"]),
-                        _cache2[30] || (_cache2[30] = createBaseVNode("div", { class: "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#0f0c19] via-[#0f0c19]/80 to-transparent" }, null, -1))
+                        _cache2[30] || (_cache2[30] = createBaseVNode("div", { class: "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#0f0c19] via-[#0f0c19]/80 to-transparent" }, null, -1)),
+                        createVNode(ParkedTags, { dino: d }, null, 8, ["dino"])
                       ]),
                       createBaseVNode("div", _hoisted_51, [
                         createBaseVNode("p", _hoisted_52, toDisplayString(displayClass(d.dinosaurClass)), 1),
@@ -51104,7 +51079,7 @@ const _sfc_main$5 = /* @__PURE__ */ defineComponent({
                         createBaseVNode("div", _hoisted_57, [
                           createBaseVNode("span", {
                             class: normalizeClass(["uppercase tracking-wider", dinoBlock(d) ? "text-amber-300/70" : "text-white/30"])
-                          }, toDisplayString(dinoBlock(d) || "Click to view & redeem"), 3),
+                          }, toDisplayString(dinoBlock(d) || "Click for details"), 3),
                           d.perks.length ? (openBlock(), createElementBlock("span", _hoisted_58, toDisplayString(d.perks.length) + " perk" + toDisplayString(d.perks.length === 1 ? "" : "s"), 1)) : createCommentVNode("", true)
                         ])
                       ])
@@ -51600,6 +51575,470 @@ const GROUP_SAMPLE = [
   { steamId: "a", name: "Raptor", stats: { health: 86, stamina: 62, growth: 74, hunger: 55, thirst: 91 } },
   { steamId: "b", name: "Stego", stats: { health: 41, stamina: 100, growth: 100, hunger: 18, thirst: 67 } }
 ];
+/** What each mutation does, in the words of the server's site. */
+const MUTATION_INFO = {
+  "Hemomania": "Extra damage on bleeding targets (5%).",
+  "Accelerated Prey Drive": "More damage to animals below 35% health (10%).",
+  "Hematophagy": "Restore thirst from corpses (15%).",
+  "Osteophagic": "Consume bones to regenerate fractures faster.",
+  "Hypermetabolic Inanition": "Lower hunger = more damage dealt (15%).",
+  "Cannibalistic": "Adds your own species as preferred prey (for non-cannibal species).",
+  "Augmented Tapetum": "Increased vision at night.",
+  "Xerocole Adaptation": "Gain water from eating plants (15%).",
+  "Hypervigilance": "Wider camera while eating/drinking, louder footsteps from others (50%).",
+  "Truculency": "Higher chance to dismount latched animals when bucking (5%).",
+  "Photosynthetic Regeneration": "Faster stamina regen during the day (10%).",
+  "Cellular Regeneration": "Slightly faster health recovery (10%).",
+  "Advanced Gestation": "Faster egg gestation, incubation, cooldown (50%).",
+  "Sustained Hydration": "Water drains more slowly (20%).",
+  "Enlarged Meniscus": "Fall damage hits stamina before health.",
+  "Efficient Digestion": "Food drains more slowly (20%).",
+  "Featherweight": "Footprints fade much faster (15%).",
+  "Osteosclerosis": "Reduced fracture damage (20%).",
+  "Wader": "Less hindered through shallow water (25%).",
+  "Epidermal Fibrosis": "Increased bleed resistance (15%).",
+  "Congenital Hypoalgesia": "Reduced incoming damage from larger species (15%).",
+  "Photosynthetic Tissue": "Faster health / locked-health regen during the day (5%).",
+  "Nocturnal": "Faster health / locked-health regen at night (5%).",
+  "Hydro-regenerative": "Recover health faster during rain (25%).",
+  "Increased Inspiratory Capacity": "Increased O\u2082 capacity (15%).",
+  "Hydrodynamic": "Increased swimming speed (15%).",
+  "Submerged Optical Retention": "Increased underwater vision range (5%).",
+  "Reabsorption": "Recover water during rain or while swimming in fresh water.",
+  "Infrasound Communication": "Significantly less noise when chatting (50%).",
+  "Sequential Hermaphroditism": "Changes asset sex. Not inherited by offspring.",
+  "Barometric Sensitivity": "Warning before storms or droughts.",
+  "Social Behavior": "Increased group size for the leader (\u00d71.5).",
+  "Tactile Endurance": "Convert incoming damage to stamina (25%).",
+  "Gastronomic Regeneration": "Eating restores a small amount of health (5%).",
+  "Prolific Reproduction": "Babies regen faster, need less food, grow faster (10%). Female only.",
+  "Traumatic Thrombosis": "Prevents death from blood loss while resting.",
+  "Parthenogenesis": "Nest without a mate. Not inherited. Female only.",
+  "Multichambered Lungs": "Reduced stamina regeneration threshold (5%).",
+  "Reniculate Kidneys": "Can drink saltwater.",
+  "Enhanced Digestion": "Decreased nutrition decay rate (10%).",
+  "Reinforced Tendons": "Jumping costs less stamina (25%).",
+  "Heightened Ghrelin": "Greatly increased overeating capacity (25%)."
+};
+const PERK_INFO = { DOUBLE_XP: "2x XP", DOUBLE_CLAWCOINS: "2x Clawcoins", DOUBLE_AMBER: "2x Amber", LUCKY: "Lucky", SHINY: "Shiny", VETERAN: "Veteran", APEX: "Apex" };
+/** What full age leaves of each stat: normal dinosaur, prime. */
+const AGE_EFFECTS = [["Sprint speed", 0.85, 0.9], ["Acceleration", 0.75, 0.85], ["Turn rate", 0.8, 0.85], ["Attack", 0.9, 0.95], ["Defense", 0.85, 0.9], ["Bleed taken", 1.2, 1.1], ["Fracture taken", 1.2, 1.1], ["Max health", 0.8, 0.9], ["Healing", 0.8, 0.9], ["Max stamina", 0.8, 0.85], ["Stamina recovery", 0.75, 0.8], ["Stamina drain", 1.5, 1.25]];
+const PARK_CSS = `.pk{font-size:13px;line-height:1.35;color:rgba(255,255,255,.8);font-variant-numeric:tabular-nums}
+.pk svg{width:15px;height:15px;flex:none;display:block}
+.pk-top{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02)}
+.pk-vital{padding:10px 13px 11px;min-width:0}
+.pk-vital+.pk-vital{border-left:1px solid rgba(255,255,255,.07)}
+.pk-vital div{display:flex;align-items:center;gap:7px;color:rgba(255,255,255,.62)}
+.pk-vital b{margin-left:auto;font-size:16px;font-weight:700;color:#fff}
+.pk-vital p,.pk-stage p{height:4px;margin-top:7px;background:rgba(255,255,255,.09);overflow:hidden}
+.pk-vital p i,.pk-stage p i{display:block;height:100%}
+.pk-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:14px 20px;margin-top:16px}
+.pk-fact{min-width:0}
+.pk-fact span{display:block;font-size:12px;color:rgba(255,255,255,.5)}
+.pk-fact b{display:block;font-size:17px;line-height:1.25;font-weight:700;color:#fff}
+.pk-fact.gold b{color:#fcd34d}
+.pk-fact i{display:block;font-style:normal;font-size:12px;color:rgba(255,255,255,.5)}
+.pk h4{display:flex;align-items:baseline;gap:9px;margin:20px 0 9px;font-size:16px;font-weight:700;color:#fff}
+.pk h4 b{font-size:13px;font-weight:600;color:rgba(255,255,255,.5)}
+.pk-muts{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pk-mut{--c:167,139,250;display:flex;gap:11px;padding:10px 12px 11px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.028);min-width:0}
+.pk-mut.parent{--c:92,176,234}.pk-mut.elder{--c:236,170,86}
+.pk-mut>span svg{width:18px;height:18px}.pk-mut>span{display:grid;place-items:center;width:32px;height:32px;flex:none;color:rgb(var(--c));background:rgba(var(--c),.13)}
+.pk-mut div{min-width:0}
+.pk-mut b{display:block;font-size:14.5px;line-height:1.2;font-weight:700;color:#fff}
+.pk-mut em{display:block;margin-top:1px;font-style:normal;font-size:12px;font-weight:600;color:rgb(var(--c))}
+.pk-mut p{margin-top:4px;font-size:12.5px;line-height:1.3;color:rgba(255,255,255,.62)}
+.pk-steps{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.pk-steps div{padding-top:6px;border-top:4px solid rgba(255,255,255,.12);text-align:center;font-size:12px;color:rgba(255,255,255,.42)}
+.pk-steps .on{border-color:#e9b949;color:#fcd34d;font-weight:700}
+.pk-age{display:grid;grid-template-columns:repeat(3,1fr);gap:0 22px}
+.pk-age div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06);color:rgba(255,255,255,.62)}
+.pk-age b{font-weight:700;color:#f0a58f}
+.pk-perks{display:flex;flex-wrap:wrap;gap:7px}
+.pk-perk{padding:6px 11px;border:1px solid rgba(251,191,36,.3);background:rgba(251,191,36,.07)}
+.pk-perk b{font-weight:700;color:#fcd34d}
+.pk-perk span{color:rgba(255,255,255,.55)}
+.pk-none{color:rgba(255,255,255,.5)}
+.pk-id{margin-top:18px;font-size:12px;color:rgba(255,255,255,.42);word-break:break-all;user-select:text}
+.pk-stage{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;color:#fff;font-variant-numeric:tabular-nums}
+.pk-stage>div{padding:18px 20px;background:linear-gradient(180deg,rgba(10,8,18,.82),transparent)}
+.pk-stage>div:last-child{padding-top:34px;background:linear-gradient(0deg,rgba(10,8,18,.88),transparent)}
+.pk-stage span{font-size:13px;color:rgba(255,255,255,.6)}
+.pk-stage h3{margin-top:1px;font-size:30px;line-height:1.1;font-weight:700;overflow-wrap:anywhere}
+.pk-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.pk-stage .pk-tags b{display:flex;align-items:center;gap:5px;padding:3px 9px;font-size:13px;font-weight:700;color:#d9d2f5;background:rgba(167,139,250,.2)}
+.pk-stage .pk-tags .f{color:#f9a8d4;background:rgba(244,114,182,.17)}.pk-stage .pk-tags .m{color:#93c5fd;background:rgba(96,165,250,.17)}
+.pk-stage .pk-tags .gold{color:#fcd34d;background:rgba(251,191,36,.16)}.pk-stage .pk-tags .dead{color:#fca5a5;background:rgba(248,113,113,.18)}
+.pk-stage .pk-tags svg{width:13px;height:13px}
+.pk-grow{display:flex;align-items:baseline;justify-content:space-between}
+.pk-grow b{font-size:26px;line-height:1;font-weight:700}
+.pk-card{position:absolute;left:12px;right:12px;bottom:5px;display:flex;flex-wrap:wrap;gap:5px;pointer-events:none}
+.pk-card b{display:flex;align-items:center;gap:4px;padding:2px 7px;font-size:12px;line-height:1.35;font-weight:700;color:#d9d2f5;background:#2b2447}
+.pk-card .f{color:#f9a8d4;background:#3b1f35}.pk-card .m{color:#93c5fd;background:#1b2b48}.pk-card .gold{color:#fcd34d;background:#3b2f12}.pk-card .zero{color:rgba(255,255,255,.55);background:#211d30}
+.pk-card svg{width:12px;height:12px;flex:none}
+@media (max-width:1150px){.pk-muts{grid-template-columns:1fr}}`;
+document.head.append(Object.assign(document.createElement("style"), { textContent: PARK_CSS }));
+const PARK_ICONS = {
+  own: ["m10 16 1.5 1.5", "m14 8-1.5-1.5", "M15 2c-1.798 1.998-2.518 3.995-2.807 5.993", "m16.5 10.5 1 1", "m17 6-2.891-2.891", "M2 15c6.667-6 13.333 0 20-6", "m20 9 .891.891", "M3.109 14.109 4 15", "m6.5 12.5 1 1", "m7 18 2.891 2.891", "M9 22c1.798-1.998 2.518-3.995 2.807-5.993"],
+  parent: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  elder: ["M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"],
+  crown: ["M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z", "M5 21h14"]
+};
+const pkEl = (tag, cls, kids, key) => createBaseVNode(tag, { class: cls || null, key }, kids);
+const pkBar = (v, color) => createBaseVNode("p", null, [createBaseVNode("i", { style: { width: Math.max(0, Math.min(100, v * 100)) + "%", background: color } })]);
+const pkIcon = (name) => createBaseVNode("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }, PARK_ICONS[name].map((d) => createBaseVNode("path", { d })));
+const pkObject = (v) => v && typeof v === "object" ? v : null;
+const pkDay = (v) => {
+  const d = v ? new Date(v) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
+};
+function pkPrime(d) {
+  const p = pkObject(d.primeData);
+  if (!p) return null;
+  const list = [];
+  for (let i = 1; i <= 10; i++) if (`bPrimeCondition${i}` in p) list.push([i, !!p[`bPrimeCondition${i}`]]);
+  return { ok: !!p.bIsEligiblePrime, list, met: list.filter((c) => c[1]).length };
+}
+function pkMutations(d) {
+  const m = pkObject(d.mutationData), out = [];
+  if (!m) return null;
+  for (const [cls, label, key] of [["own", "Own", "MutationSlot#"], ["parent", "From parents", "ParentMutationSlot#"], ["elder", "Elder, set A", "ElderMutationSlot#A"], ["elder", "Elder, set B", "ElderMutationSlot#B"]]) for (let i = 1; i <= 4; i++) {
+    const k = key.replace("#", i), name = typeof m[k] === "string" ? m[k].trim() : "";
+    if (name && name !== "None") out.push({ k, cls, label: `${label} \u00b7 slot ${i}`, name });
+  }
+  return out;
+}
+function pkAge(d, isPrime) {
+  if (d.ageMinutes == null && d.agingAlpha == null) return null;
+  const min = Math.max(0, Number(d.ageMinutes) || 0), a = Math.max(0, Math.min(1, Number(d.agingAlpha) || 0));
+  if (d.growth < 0.999 && !d.agingFrozen && !min) return null;
+  const phase = a >= 1 ? "Fully aged" : a > 0 ? `Declining, ${Math.round(a * 100)}%` : "Full stats";
+  return { time: min >= 60 ? `${Math.floor(min / 60)}h ${Math.floor(min % 60)}m` : `${Math.floor(min)}m`, phase: d.agingFrozen ? "Frozen, " + phase.toLowerCase() : phase, effects: a > 0 ? AGE_EFFECTS.map(([k, n, p]) => [k, Math.round(((isPrime ? p : n) - 1) * a * 1e3) / 10]).filter((e) => e[1]) : [] };
+}
+/** Over the 3D model: who it is and how far grown. */
+const ParkedStage = /* @__PURE__ */ defineComponent({
+  __name: "ParkedStage",
+  props: { dino: {} },
+  setup(props) {
+    const h = pkEl;
+    return () => {
+      const d = props.dino, species = d.dinosaurClass.replace(/^BP_/, "").replace(/_C$/, ""), name = d.customName || d.dinosaurName || species, skin = pkObject(d.skinData), sex = skin && getField(skin, "bIsFemale");
+      return h("div", "pk-stage", [
+        h("div", "", [
+          h("span", "", (name === species ? "" : species + " \u00b7 ") + "#" + String(d.uniqueID || d.id).slice(-6).toUpperCase()),
+          h("h3", "", name),
+          h("div", "pk-tags", [
+            ...typeof sex === "boolean" ? [h("b", sex ? "f" : "m", sex ? "Female" : "Male", "sex")] : [],
+            ...pkPrime(d)?.ok ? [h("b", "gold", [pkIcon("crown"), createTextVNode("Prime")], "prime")] : [],
+            ...d.isDead ? [h("b", "dead", "Dead", "dead")] : [],
+            ...d.perks.filter((k) => k.type === "SHINY" || k.type === "APEX" || k.type === "VETERAN").map((k) => h("b", "", PERK_INFO[k.type], k.id))
+          ])
+        ]),
+        h("div", "", [h("div", "pk-grow", [h("span", "", "Growth"), h("b", "", Math.round(d.growth * 100) + "%")]), pkBar(d.growth, "linear-gradient(90deg,#7c5ce0,#c4b5fd)")])
+      ]);
+    };
+  }
+});
+/** On the picture in the list: prime, sex and number of mutations. What the server does not send is left out. */
+const ParkedTags = /* @__PURE__ */ defineComponent({
+  __name: "ParkedTags",
+  props: { dino: {} },
+  setup(props) {
+    const h = pkEl;
+    return () => {
+      const d = props.dino, skin = pkObject(d.skinData), sex = skin && getField(skin, "bIsFemale"), muts = pkMutations(d);
+      return h("div", "pk-card", [
+        ...pkPrime(d)?.ok ? [h("b", "gold", [pkIcon("crown"), createTextVNode("Prime")], "prime")] : [],
+        ...typeof sex === "boolean" ? [h("b", sex ? "f" : "m", sex ? "Female" : "Male", "sex")] : [],
+        ...muts ? [h("b", muts.length ? "" : "zero", [pkIcon("own"), createTextVNode(muts.length + " Mut")], "mut")] : []
+      ]);
+    };
+  }
+});
+/** Everything else known about a parked dinosaur. What the server does not send is left out. */
+const ParkedInfo = /* @__PURE__ */ defineComponent({
+  __name: "ParkedInfo",
+  props: { dino: {} },
+  emits: ["edit"],
+  setup(props, { emit }) {
+    const h = pkEl, VITALS = [["health", "Health", Heart, "#e5604f"], ["stamina", "Stamina", Zap, "#84c46c"], ["hunger", "Food", Drumstick, "#e6a551"], ["thirst", "Water", Droplets, "#5cb0ea"]];
+    const fact = (label, value, more = "", cls = "") => h("div", "pk-fact " + cls, [h("span", "", label), h("b", "", value), ...more ? [h("i", "", more)] : []], label);
+    const part = (text, note, content, more = []) => h("section", "", [h("h4", "", [h("span", "", text), ...note ? [h("b", "", note)] : [], ...more]), content], text);
+    return () => {
+      const d = props.dino, muts = pkMutations(d), p = pkPrime(d), g = pkAge(d, !!p?.ok);
+      const facts = [
+        ...p ? [fact("Prime", p.ok ? "Eligible" : "Not eligible", "", p.ok ? "gold" : "")] : [],
+        ...g ? [fact("Age when grown", g.time, g.phase)] : [],
+        ...d.elderStacks != null ? [fact("Elder stacks", String(d.elderStacks))] : [],
+        ...pkDay(d.parkedAt) ? [fact("Parked on", pkDay(d.parkedAt))] : [],
+        ...d.status && d.status !== "parked" ? [fact("Status", d.status)] : []
+      ];
+      return h("div", "pk", [
+        h("div", "pk-top", VITALS.map(([k, label, icon, color]) => h("div", "pk-vital", [h("div", "", [createVNode(icon, { style: "color:" + color }), h("span", "", label), h("b", "", String(Math.round(d[k] * 100)))]), pkBar(d[k], color)], k)), "vitals"),
+        ...facts.length ? [h("div", "pk-facts", facts, "facts")] : [],
+        part("Mutations", muts?.length ? String(muts.length) : "", muts?.length ? h("div", "pk-muts", muts.map((m) => h("div", "pk-mut " + m.cls, [h("span", "", [pkIcon(m.cls)]), h("div", "", [h("b", "", m.name), h("em", "", m.label), ...MUTATION_INFO[m.name] ? [h("p", "", MUTATION_INFO[m.name])] : []])], m.k))) : h("p", "pk-none", muts ? "This dinosaur has no mutations." : "The server sent no mutations for this dinosaur."), d.isDead || !muts ? [] : [createBaseVNode("button", { type: "button", onClick: () => emit("edit") }, "Edit mutations")]),
+        ...d.perks.length ? [part("Perks", "", h("div", "pk-perks", d.perks.map((k) => h("div", "pk-perk", [h("b", "", k.multiplier && k.multiplier !== 2 ? (PERK_INFO[k.type] || String(k.type)).replace(/^2x /, "") + " \u00d7" + k.multiplier : PERK_INFO[k.type] || String(k.type)), h("span", "", [pkDay(k.expiresAt) && " until " + pkDay(k.expiresAt), k.note && " " + k.note].filter(Boolean).join(","))], k.id))))] : [],
+        ...p?.list.length ? [part("Prime conditions", `${p.met} of ${p.list.length} met`, h("div", "pk-steps", p.list.map(([i, met]) => h("div", met ? "on" : "", String(i), i))))] : [],
+        ...g?.effects.length ? [part("Effect of age", "", h("div", "pk-age", g.effects.map(([k, v]) => h("div", "", [h("span", "", k), h("b", "", (v > 0 ? "+" : "\u2212") + Math.abs(v) + "%")], k))))] : [],
+        h("p", "pk-id", "ID " + d.uniqueID, "id")
+      ]);
+    };
+  }
+});
+const MU_COST = 3e3;
+const MU_FEMALE = ["Parthenogenesis", "Prolific Reproduction"];
+const MU_GROUPS = [["own", "Own", "MutationSlot#"], ["parent", "From parents", "ParentMutationSlot#"], ["elder", "Elder, set A", "ElderMutationSlot#A"], ["elder", "Elder, set B", "ElderMutationSlot#B"]];
+const MU_CSS = `.mu{display:flex;flex-direction:column;flex:1;min-height:0}
+.mu button{font:inherit;color:inherit;text-align:left;cursor:pointer}.mu button:disabled{cursor:default}
+.mu button:focus-visible,.pk h4 button:focus-visible{outline:2px solid #a78bfa;outline-offset:1px}
+.pk h4 button{margin-left:auto;padding:4px 12px;border:1px solid rgba(167,139,250,.45);background:rgba(167,139,250,.12);font-size:13px;font-weight:700;color:#ddd4fb}
+.pk h4 button:hover{background:rgba(167,139,250,.24)}
+.mu-head{display:flex;align-items:baseline;gap:12px;padding-right:12px}
+.mu-head h4{margin:0;font-size:18px}
+.mu-head span{margin-left:auto;font-size:13px;color:rgba(255,255,255,.6)}.mu-head span b{color:#fcd34d;font-weight:700}
+.mu-presets{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:12px;padding:0 12px 12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.mu-presets>span{color:rgba(255,255,255,.55);margin-right:3px}
+.mu-chip{display:flex;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04)}
+.mu-chip button{padding:5px 11px}.mu-chip button:hover{background:rgba(167,139,250,.2)}
+.mu-chip b{font-weight:700;color:#fff}.mu-chip i{margin-left:6px;font-style:normal;font-size:12px;color:rgba(255,255,255,.5)}
+.mu-chip .x{padding:5px 9px;border-left:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.5)}.mu-chip .x:hover,.mu-chip .x.sure{color:#fca5a5;background:rgba(248,113,113,.16)}
+.mu .mu-line{padding:5px 11px;border:1px solid rgba(167,139,250,.45);color:#ddd4fb;font-weight:600}.mu .mu-line:hover:not(:disabled){background:rgba(167,139,250,.2)}.mu .mu-line:disabled{opacity:.4}
+.mu input{height:32px;padding:0 10px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.3);font:inherit;color:#fff;outline:none}.mu input:focus{border-color:#a78bfa}
+.mu-body{flex:1;min-height:0;overflow-y:auto;padding:0 12px 8px 0}
+.mu-note{margin-top:10px;padding:8px 12px;border-left:3px solid #a78bfa;background:rgba(167,139,250,.1);color:rgba(255,255,255,.85)}
+.mu-note.bad{border-color:#f87171;background:rgba(248,113,113,.12)}.mu-note.good{border-color:#e9b949;background:rgba(251,191,36,.1)}
+.mu-body h5{margin:14px 0 7px;font-size:14px;font-weight:700;color:rgba(255,255,255,.75)}
+.mu-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.mu-slot{position:relative;display:flex;min-width:0;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03)}
+.mu-slot>button:first-child{flex:1;min-width:0;min-height:58px;padding:9px 12px}
+.mu-slot>button:first-child:hover:not(:disabled){background:rgba(167,139,250,.13)}
+.mu-slot em{display:block;font-style:normal;font-size:12px;color:rgba(255,255,255,.5)}
+.mu-slot b{display:block;font-size:14.5px;line-height:1.25;font-weight:700;color:#fff}
+.mu-slot b.empty{font-weight:600;color:#c4b5fd}
+.mu-slot s{font-size:12.5px;color:rgba(255,255,255,.45)}
+.mu-slot.new{border-color:rgba(233,185,73,.6);background:rgba(251,191,36,.07)}.mu-slot.new b{color:#fcd34d}
+.mu-slot.off{border-style:dashed;background:none}.mu-slot.off b{font-size:13px;font-weight:500;color:rgba(255,255,255,.5)}
+.mu-slot .undo{padding:0 12px;border-left:1px solid rgba(233,185,73,.3);color:rgba(255,255,255,.65)}.mu-slot .undo:hover{color:#fff;background:rgba(255,255,255,.08)}
+.mu-opt{padding:9px 12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);min-width:0}
+.mu .mu-opt:hover{border-color:rgba(167,139,250,.6);background:rgba(167,139,250,.14)}
+.mu-opt b{display:block;font-size:14.5px;font-weight:700;color:#fff}.mu-opt span{display:block;margin-top:2px;font-size:12.5px;line-height:1.3;color:rgba(255,255,255,.62)}
+.mu-find{display:flex;align-items:center;gap:10px;margin:12px 12px 10px 0}.mu-find input{flex:1;min-width:0}
+.mu-hint{margin:0 12px 10px 0;font-size:12.5px;color:rgba(255,255,255,.55)}
+.mu-foot{display:flex;gap:9px;padding-top:12px}
+.mu-foot .btn{flex:1;text-align:center;justify-content:center}.mu-foot .mu-line{padding:0 18px}
+.mu-body .mu-hint{margin-top:14px}
+@media (max-width:1150px){.mu-grid{grid-template-columns:1fr}}`;
+document.head.append(Object.assign(document.createElement("style"), { textContent: MU_CSS }));
+const muOptions = {};
+/** Every slot of the dinosaur with what is in it and whether it can be changed (the rules of the site). */
+function muSlots(d) {
+  const m = pkObject(d.mutationData) || {}, prime = !!pkPrime(d)?.ok, out = [];
+  MU_GROUPS.forEach(([cls, group, key], g) => {
+    for (let i = 1; i <= 4; i++) {
+      const k = key.replace("#", i), v = typeof m[k] === "string" ? m[k].trim() : "", cur = v === "None" ? "" : v;
+      let lock = "";
+      if (k === "MutationSlot4" && !cur && (d.growth < 0.75 || !prime)) lock = "Opens for a prime dinosaur at 75% growth";
+      else if ((k === "MutationSlot2" || k === "MutationSlot3") && d.growth < 0.5) lock = "Opens at 50% growth";
+      else if (g > 1 && !cur) lock = "Empty, can only be filled in game";
+      out.push({ k, g, group, label: `${group} \u00b7 slot ${i}`, i, cur, lock });
+    }
+  });
+  return out;
+}
+/** What has to be bought so that the dinosaur has all mutations of a preset. Those it already has stay where they are and are not bought twice. */
+function muPlan(preset, slots, options, banned) {
+  const next = {}, left = [], wanted = [], has = new Set(slots.map((s) => s.cur).filter(Boolean));
+  for (const s of slots) {
+    const name = preset.slots[s.k];
+    if (name && !wanted.some((w) => w.name === name)) wanted.push({ k: s.k, name });
+  }
+  const names = wanted.map((w) => w.name), missing = wanted.filter((w) => !has.has(w.name));
+  const fits = (s, name) => !s.lock && !next[s.k] && !names.includes(s.cur) && !banned(name) && (options[s.k] || []).includes(name);
+  const later = missing.filter((w) => {
+    const s = slots.find((x) => x.k === w.k);
+    if (!fits(s, w.name)) return true;
+    next[s.k] = w.name;
+    return false;
+  });
+  for (const w of later) {
+    const s = slots.find((x) => preset.slots[x.k] && fits(x, w.name)) || slots.find((x) => !x.cur && fits(x, w.name));
+    if (s) next[s.k] = w.name;
+    else left.push(w.name);
+  }
+  return { next, left, have: wanted.length - missing.length };
+}
+const MutationEditor = /* @__PURE__ */ defineComponent({
+  __name: "MutationEditor",
+  props: { dino: {}, cc: {} },
+  emits: ["close", "changed"],
+  setup(props, { emit }) {
+    const h = pkEl, species = props.dino.dinosaurClass.replace(/^BP_/, "").replace(/_C$/, "");
+    const options = ref(muOptions[species] || null), failed = ref(""), plan = ref({}), active = ref(null), query = ref(""), presets = ref([]), naming = ref(null), removing = ref(null), busy = ref(false), stale = ref(false), note = ref(null);
+    const slots = computed(() => muSlots(props.dino)), skin = pkObject(props.dino.skinData), male = !!skin && getField(skin, "bIsFemale") === false;
+    const banned = (name) => male && MU_FEMALE.includes(name);
+    const count = computed(() => Object.keys(plan.value).length), cost = computed(() => count.value * MU_COST);
+    const short = computed(() => props.cc != null && cost.value * 100 > props.cc);
+    const cc = (n) => Math.floor(n).toLocaleString("en-US") + " CC";
+    async function loadOptions() {
+      failed.value = "";
+      try {
+        const r = await window.crackedClient.publicGet("/shop/dinos/mutations?dinoClass=" + encodeURIComponent(species)), o = {};
+        for (const [k, l] of Object.entries(r?.slots || {})) o[k] = (Array.isArray(l) ? l : []).map((x) => x.mutationName).filter((x) => x && x !== "None");
+        if (!Object.keys(o).length) throw new Error("none for this species");
+        options.value = muOptions[species] = o;
+      } catch (e) {
+        failed.value = "The list of mutations could not be loaded: " + e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+      }
+    }
+    const tell = (text, kind = "") => note.value = { text, kind };
+    const store = async (action, arg) => {
+      try {
+        presets.value = await window.crackedClient.inventory.presets(action, arg);
+        return true;
+      } catch (e) {
+        tell(e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, ""), "bad");
+        return false;
+      }
+    };
+    onMounted(() => {
+      if (!options.value) void loadOptions();
+      void store("list");
+    });
+    /** Not offered: what is in any other slot, now or after the changes. */
+    const choices = computed(() => {
+      const a = active.value;
+      if (!a || !options.value) return [];
+      const taken = new Set([...slots.value.map((s) => s.cur), ...Object.entries(plan.value).filter(([k]) => k !== a.k).map(([, v]) => v)]), q = query.value.trim().toLowerCase();
+      return (options.value[a.k] || []).filter((n) => !taken.has(n) && !banned(n) && (!q || (n + " " + (MUTATION_INFO[n] || "")).toLowerCase().includes(q)));
+    });
+    const leaveField = () => document.activeElement?.matches?.("input") && document.activeElement.blur();
+    const drop = (k) => {
+      const { [k]: _gone, ...rest } = plan.value;
+      plan.value = rest;
+    };
+    const open = (s) => {
+      active.value = s;
+      query.value = "";
+      note.value = null;
+    };
+    function pick(name) {
+      leaveField();
+      plan.value = { ...plan.value, [active.value.k]: name };
+      active.value = null;
+    }
+    function use(p) {
+      const r = muPlan(p, slots.value, options.value, banned), n = Object.keys(r.next).length;
+      plan.value = r.next;
+      removing.value = null;
+      tell([`${p.name}: ${n ? `${n} to change` : "nothing to change"}`, r.have ? `${r.have} already there` : "", r.left.length ? "no slot for " + r.left.join(", ") : ""].filter(Boolean).join(" \u00b7 "));
+    }
+    async function savePreset() {
+      const name = naming.value.trim(), all = {};
+      if (!name) return;
+      for (const s of slots.value) if (plan.value[s.k] || s.cur) all[s.k] = plan.value[s.k] || s.cur;
+      if (await store("save", { name, species, slots: all })) {
+        leaveField();
+        naming.value = null;
+        tell(`Preset ${name} saved`, "good");
+      }
+    }
+    function remove2(p) {
+      if (removing.value !== p.id) return removing.value = p.id;
+      removing.value = null;
+      void store("remove", p.id);
+    }
+    /** The server did not answer: the change may have been made and paid, so the dinosaur is read again before anything else can be bought. */
+    async function reread(why) {
+      try {
+        const l = await window.crackedClient.inventory.dinos({ q: String(props.dino.uniqueID || ""), page: 1, limit: 60 }), d = l.items.find((x) => x.id === props.dino.id);
+        if (!d) throw new Error("not found");
+        const m = pkObject(d.mutationData) || {}, has = Object.values(m), before = count.value;
+        emit("changed", d.id, m);
+        for (const [k, v] of Object.entries(plan.value)) if (has.includes(v)) drop(k);
+        tell(`${why}. Checked again: ${before > count.value ? "that change was made." : "nothing was changed by it."}`, "bad");
+      } catch {
+        plan.value = {};
+        stale.value = true;
+        tell(why + ". The change may have been made. Go back to the list and refresh it before you change anything.", "bad");
+      }
+    }
+    async function apply() {
+      if (busy.value || stale.value || !count.value) return;
+      busy.value = true;
+      note.value = null;
+      try {
+        const r = await window.crackedClient.inventory.editMutations(props.dino.id, slots.value.filter((s) => plan.value[s.k]).map((s) => ({ slot: s.k, name: plan.value[s.k] })));
+        if (r.mutationData) emit("changed", props.dino.id, r.mutationData);
+        for (const k of r.done) drop(k);
+        if (r.unknown) return await reread(r.message);
+        tell(r.ok ? r.message : (r.done.length ? `${r.done.length} changed, then it stopped. ` : "") + r.message, r.ok ? "good" : "bad");
+      } catch (e) {
+        tell(e.message, "bad");
+      } finally {
+        busy.value = false;
+      }
+    }
+    const button = (cls, kids, onClick, key, more) => createBaseVNode("button", { type: "button", class: cls || null, onClick, key, ...more }, kids);
+    const noteBox = () => note.value ? [h("p", "mu-note " + note.value.kind, note.value.text, "note")] : failed.value ? [h("p", "mu-note bad", failed.value, "note")] : [];
+    function slotCard(s) {
+      const to = plan.value[s.k], name = to || s.cur;
+      if (s.lock) return h("div", "mu-slot off", [button("", [h("em", "", "Slot " + s.i), h("b", "", s.cur ? `${s.cur} \u00b7 ${s.lock.toLowerCase()}` : s.lock)], null, "a", { disabled: true })], s.k);
+      return h("div", "mu-slot" + (to ? " new" : ""), [
+        button("", [h("em", "", "Slot " + s.i), h("b", name ? "" : "empty", name || "Add a mutation"), ...to && s.cur ? [h("s", "", s.cur)] : []], () => open(s), "a", { disabled: busy.value || !options.value, title: MUTATION_INFO[name] || "" }),
+        ...to ? [button("undo", "Undo", () => drop(s.k), "b", { disabled: busy.value })] : []
+      ], s.k);
+    }
+    function picker() {
+      const a = active.value;
+      return h("div", "pk mu", [
+        h("div", "mu-head", [h("h4", "", a.label), h("span", "", a.cur ? "Now: " + a.cur : "Empty now")]),
+        h("div", "mu-find", [
+          createBaseVNode("input", { value: query.value, placeholder: "Search by name or effect", spellcheck: "false", onInput: (e) => query.value = e.target.value }),
+          button("mu-line", "Back", () => {
+            leaveField();
+            active.value = null;
+          }, "back", { style: { height: "32px" } })
+        ]),
+        h("p", "mu-hint", "Mutations this dinosaur already has are not listed."),
+        h("div", "mu-body", [h("div", "mu-grid", choices.value.map((n) => button("mu-opt", [h("b", "", n), h("span", "", MUTATION_INFO[n] || "")], () => pick(n), n))), ...choices.value.length ? [] : [h("p", "pk-none", "No mutation found.", "none")]])
+      ], "picker");
+    }
+    return () => {
+      if (active.value) return picker();
+      const own = presets.value.filter((p) => p.species === species), other = presets.value.filter((p) => p.species !== species), elder = slots.value.some((s) => s.g > 1 && s.cur);
+      const filled = slots.value.some((s) => s.cur || plan.value[s.k]);
+      return h("div", "pk mu", [
+        h("div", "mu-head", [h("h4", "", "Edit mutations"), h("span", "", [createTextVNode(`${cc(MU_COST)} per change`), ...props.cc != null ? [createTextVNode(" \u00b7 you have "), h("b", "", cc(props.cc / 100))] : []])]),
+        h("div", "mu-presets", [
+          h("span", "", "Presets", "label"),
+          ...[...own, ...other].map((p) => h("div", "mu-chip", [
+            button("", [h("b", "", p.name), h("i", "", p.species === species ? String(new Set(Object.values(p.slots)).size) : p.species)], () => use(p), "use", { disabled: busy.value || !options.value, title: [...new Set(Object.values(p.slots))].join(", ") }),
+            button("x" + (removing.value === p.id ? " sure" : ""), removing.value === p.id ? "Delete?" : "\u00d7", () => remove2(p), "x", { title: "Delete this preset" })
+          ], p.id)),
+          ...naming.value === null ? [button("mu-line", "Save as preset", () => naming.value = "", "save", { disabled: !filled })] : [
+            createBaseVNode("input", { key: "name", value: naming.value, maxlength: "40", placeholder: "Name of the preset", spellcheck: "false", onVnodeMounted: (v) => v.el.focus(), onInput: (e) => naming.value = e.target.value, onKeydown: (e) => e.key === "Enter" && savePreset() }),
+            button("mu-line", "Save", savePreset, "ok", { disabled: !naming.value.trim() }),
+            button("mu-line", "Cancel", () => {
+              leaveField();
+              naming.value = null;
+            }, "no")
+          ]
+        ]),
+        h("div", "mu-body", [
+          ...noteBox(),
+          ...!options.value && !failed.value ? [h("p", "mu-note", "Loading the mutations\u2026", "load")] : [],
+          ...failed.value ? [button("mu-line", "Try again", loadOptions, "again", { style: { marginTop: "9px" } })] : [],
+          ...MU_GROUPS.slice(0, elder ? 4 : 2).map(([, name], g) => h("section", "", [h("h5", "", name), h("div", "mu-grid", slots.value.filter((s) => s.g === g).map(slotCard))], name)),
+          ...elder ? [] : [h("p", "mu-hint", "Elder slots can be changed here once they are filled in game.", "elder")]
+        ]),
+        h("div", "mu-foot", [
+          button("mu-line", count.value ? "Cancel" : "Done", () => emit("close"), "close", { disabled: busy.value }),
+          button("btn", busy.value ? "Changing\u2026" : !count.value ? "No changes yet" : short.value ? `Not enough Clawcoins: ${cc(cost.value)} needed` : `Apply ${count.value} ${count.value === 1 ? "change" : "changes"} for ${cc(cost.value)}`, apply, "apply", { disabled: busy.value || stale.value || !count.value || short.value })
+        ])
+      ], "editor");
+    };
+  }
+});
 const GroupWidget = /* @__PURE__ */ defineComponent({
   __name: "GroupWidget",
   props: { mates: {}, list: Boolean },
@@ -52177,8 +52616,9 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
         }, null, 8, ["self"])) : mode.value === "inventory" ? (openBlock(), createBlock(InventoryPanel, {
           key: 3,
           self: unref(live).self,
+          cc: runtime.value.crates?.cc,
           onClose: closeMode
-        }, null, 8, ["self"])) : mode.value === "crates" ? (openBlock(), createBlock(CratesFrame, {
+        }, null, 8, ["self", "cc"])) : mode.value === "crates" ? (openBlock(), createBlock(CratesFrame, {
           key: 9,
           crates: runtime.value.crates,
           hub: runtime.value.hub,

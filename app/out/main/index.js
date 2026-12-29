@@ -3815,7 +3815,13 @@ async function listInventoryDinos(opts) {
       updatedAt: d.updatedAt,
       mutationData: d.mutationData ?? null,
       skinData: d.skinData ?? null,
-      perks: (d.perks || []).map((p) => ({ id: p.id, type: p.type }))
+      primeData: d.primeData ?? null,
+      elderStacks: d.elderReplicationStacks ?? null,
+      parkedAt: d.parkedAt ?? null,
+      ageMinutes: d.ageAfterFullGrowthMinutes ?? null,
+      agingAlpha: d.agingAlpha ?? null,
+      agingFrozen: !!d.agingFrozen,
+      perks: (d.perks || []).map((p) => ({ id: p.id, type: p.type, multiplier: p.multiplier ?? null, expiresAt: p.expiresAt ?? null, note: p.note || "" }))
     })),
     total: data.total ?? 0,
     ownedTotal: data.ownedTotal ?? 0,
@@ -3845,6 +3851,92 @@ async function redeemInventoryDino(userDinoId) {
     return { ok: false, message: e.message };
   }
 }
+const MUTATION_SLOT = /^(MutationSlot[1-4]|ParentMutationSlot[1-4]|ElderMutationSlot[1-4][AB])$/;
+let mutationsBusy = false;
+/** Changes slots of a parked dinosaur one after the other. Every change is paid, so it stops at the first problem and never repeats a request. */
+async function editMutations(userDinoId, wanted) {
+  const edits = (Array.isArray(wanted) ? wanted : []).filter((e) => MUTATION_SLOT.test(e?.slot) && typeof e.name === "string" && e.name && e.name !== "None" && e.name.length < 80).slice(0, 16), done = [];
+  let data = null;
+  const end = (ok, message) => {
+    console.log(`[Inventory] mutations: ${done.length} of ${edits.length} changed${ok ? "" : ", " + message}`);
+    denSite.refreshSoon();
+    return { ok, message, done, mutationData: data };
+  };
+  if (!Number.isInteger(userDinoId) || !edits.length) return { ok: false, message: "Nothing to change", done, mutationData: null };
+  if (mutationsBusy) return { ok: false, message: "The last changes are still running", done, mutationData: null };
+  mutationsBusy = true;
+  try {
+    const base = settings.get().backendUrl.replace(/\/+$/, "");
+    for (const e of edits) {
+      const token = auth.getToken();
+      if (!token) return end(false, "Not signed in");
+      // The last answer shows the whole dinosaur: what it already has is not bought again.
+      if (data && Object.values(data).includes(e.name)) {
+        done.push(e.slot);
+        continue;
+      }
+      let res, body;
+      try {
+        res = await fetch(`${base}/me/inventory/dinos/${userDinoId}/mutations/edit`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ slot: e.slot, mutationName: e.name }),
+          signal: AbortSignal.timeout(2e4)
+        });
+        body = await res.json().catch(() => ({}));
+      } catch {
+        return { ...end(false, `No answer for ${e.name}`), unknown: true };
+      }
+      if (res.status === 401) {
+        auth.sessionInvalid();
+        return end(false, "Session expired");
+      }
+      if (!res.ok) return end(false, `${e.name}: ${body?.error || `request failed (${res.status})`}`);
+      done.push(e.slot);
+      const now = body?.dinosaur?.mutationData;
+      data = now && typeof now === "object" ? now : { ...data || {}, [e.slot]: e.name };
+    }
+    return end(true, done.length === 1 ? "Mutation changed" : `${done.length} mutations changed`);
+  } finally {
+    mutationsBusy = false;
+  }
+}
+/** Saved sets of mutations, only on this PC. */
+const mutationPresets = {
+  file: () => path.join(electron.app.getPath("userData"), "mutation-presets.json"),
+  list() {
+    try {
+      const l = JSON.parse(fs.readFileSync(this.file(), "utf8"));
+      return Array.isArray(l) ? l.filter((p) => p && p.id && p.name && p.slots) : [];
+    } catch (e) {
+      if (e.code !== "ENOENT") {
+        console.error("[Inventory] presets:", e.message);
+        try {
+          fs.copyFileSync(this.file(), this.file() + ".bad");
+        } catch {
+        }
+      }
+      return [];
+    }
+  },
+  write(l) {
+    fs.writeFileSync(this.file() + ".tmp", JSON.stringify(l, null, 2));
+    fs.renameSync(this.file() + ".tmp", this.file());
+    return l;
+  },
+  save(p) {
+    const name = String(p?.name || "").trim().slice(0, 40), species = String(p?.species || "").slice(0, 60), slots = {};
+    for (const [k, v] of Object.entries(p?.slots || {})) if (MUTATION_SLOT.test(k) && typeof v === "string" && v && v !== "None" && v.length < 80) slots[k] = v;
+    if (!name || !Object.keys(slots).length) throw new Error("A preset needs a name and at least one mutation");
+    const l = this.list(), old = l.find((x) => x.species === species && x.name.toLowerCase() === name.toLowerCase());
+    if (old) Object.assign(old, { name, slots });
+    else l.push({ id: require("node:crypto").randomUUID(), name, species, slots });
+    return this.write(l);
+  },
+  remove(id) {
+    return this.write(this.list().filter((p) => p.id !== id));
+  }
+};
 async function listInventorySkins(opts) {
   const params = new URLSearchParams();
   if (opts.q) params.set("q", opts.q);
@@ -4594,6 +4686,8 @@ function registerIpc() {
   });
   electron.ipcMain.handle("inventory:dinos", (_e, opts) => listInventoryDinos(opts || {}));
   electron.ipcMain.handle("inventory:redeem", (_e, id) => redeemInventoryDino(Number(id)));
+  electron.ipcMain.handle("inventory:editMutations", (_e, id, edits) => editMutations(Number(id), edits));
+  electron.ipcMain.handle("inventory:presets", (_e, action, arg) => action === "save" ? mutationPresets.save(arg) : action === "remove" ? mutationPresets.remove(arg) : mutationPresets.list());
   electron.ipcMain.handle("inventory:skins", (_e, opts) => listInventorySkins(opts || {}));
   electron.ipcMain.handle("inventory:redeemSkin", (_e, id, gender) => redeemInventorySkin(Number(id), gender === "female" ? "female" : "male"));
   electron.ipcMain.handle("site:fetch", async (_e, pathname) => {

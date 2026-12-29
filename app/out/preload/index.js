@@ -76,6 +76,8 @@ const api = {
   inventory: {
     dinos: (opts) => electron.ipcRenderer.invoke("inventory:dinos", opts),
     redeem: (userDinoId) => electron.ipcRenderer.invoke("inventory:redeem", userDinoId),
+    editMutations: (userDinoId, edits) => electron.ipcRenderer.invoke("inventory:editMutations", userDinoId, edits),
+    presets: (action, arg) => electron.ipcRenderer.invoke("inventory:presets", action, arg),
     skins: (opts) => electron.ipcRenderer.invoke("inventory:skins", opts),
     redeemSkin: (userSkinId, gender) => electron.ipcRenderer.invoke("inventory:redeemSkin", userSkinId, gender)
   },
