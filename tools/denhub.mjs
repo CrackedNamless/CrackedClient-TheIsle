@@ -93,11 +93,11 @@ if (location.origin === "https://den.dinoden.gg") {
     if (stage) for (const m of now?.mates || []) {
       seen.add(m.key);
       let q = mates.get(m.key);
-      const look = JSON.stringify([m.name, m.stats, m.dead]);
+      const look = JSON.stringify([m.name, m.dead]);
       if (!q) mates.set(m.key, q = { el: make("cc-mate"), look: "" });
       if (q.look !== look) {
         q.look = look;
-        q.el.replaceChildren(make("cc-label", "", ...m.stats && !m.dead ? [statsOf(m.stats)] : [], make("cc-name", m.name)));
+        q.el.replaceChildren(make("cc-label", "", make("cc-name", m.name)));
         q.el.classList.toggle("dead", !!m.dead);
       }
       q.el.style.left = pct(m.x, MAP.x);
@@ -395,7 +395,7 @@ class DenHub {
     if (this.panel !== "ready" || this.where !== "map" || !this.view || this.view.webContents.isDestroyed()) return;
     const here = live.self.online && (!this.shown || !this.server() || this.shown === this.server());
     const at = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null, me = here ? at(live.self.position) : null, own = String(live.self.steamId ?? auth.getUser()?.steamId ?? "-");
-    const mates = !here ? [] : (groupStats.allies().group || []).filter((m) => m && at(m.position) && String(m.steamId) !== own).slice(0, 20).map((m) => ({ key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), ...at(m.position), dead: !!m.isDead, stats: m.stats || null }));
+    const mates = !here ? [] : (groupStats.allies().group || []).filter((m) => m && at(m.position) && String(m.steamId) !== own).slice(0, 20).map((m) => ({ key: String(m.steamId ?? m.name), name: String(m.name ?? "").slice(0, 40), ...at(m.position), dead: !!m.isDead }));
     this.view.webContents.send("site:live", { me, mates, rows: groupRows() });
   }
   /** The waypoint may come from the client's own map. */

@@ -141,11 +141,11 @@ if (location.origin === "https://den.dinoden.gg") {
     if (stage) for (const m of now?.mates || []) {
       seen.add(m.key);
       let q = mates.get(m.key);
-      const look = JSON.stringify([m.name, m.stats, m.dead]);
+      const look = JSON.stringify([m.name, m.dead]);
       if (!q) mates.set(m.key, q = { el: make("cc-mate"), look: "" });
       if (q.look !== look) {
         q.look = look;
-        q.el.replaceChildren(make("cc-label", "", ...m.stats && !m.dead ? [statsOf(m.stats)] : [], make("cc-name", m.name)));
+        q.el.replaceChildren(make("cc-label", "", make("cc-name", m.name)));
         q.el.classList.toggle("dead", !!m.dead);
       }
       q.el.style.left = pct(m.x, MAP.x);
