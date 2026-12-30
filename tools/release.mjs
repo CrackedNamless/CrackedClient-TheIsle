@@ -37,6 +37,16 @@ for (const f of [...under(REPO), ...under("stage")]) {
   if (path.relative(f.startsWith(REPO) ? REPO : "stage", f).split(path.sep).slice(0, -1).some((d) => own.includes(d) || d === "LOCALE")) throw new Error("a mod of this PC would be published: " + f);
   const b = fs.readFileSync(f); if (texts.some((t) => b.includes(t))) throw new Error("the text of a mod of this PC would be published: " + f);
 }
+// Also the ones in the client this PC uses (its folder stands in private/mods-dir.txt): names of folders, texts and pictures.
+const used = fs.existsSync("private/mods-dir.txt") ? fs.readFileSync("private/mods-dir.txt", "utf8").trim() : "";
+if (used && fs.existsSync(used)) {
+  const names = fs.readdirSync(used, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name), parts = under(used).map((f) => fs.readFileSync(f)).filter((b) => b.length > 300).map((b) => b.subarray(b.length >> 2, (b.length >> 2) + 150));
+  for (const f of [...under(REPO), ...under("stage").filter((f) => /\.asar$/.test(f) || !/\.(exe|dll|pak|bin|dat)$/.test(f))]) {
+    if (path.relative(f.startsWith(REPO) ? REPO : "stage", f).split(path.sep).slice(0, -1).some((d) => names.includes(d) || d === "basemap")) throw new Error("a mod of this PC would be published: " + f);
+    const b = fs.readFileSync(f); if (parts.some((t) => b.includes(t))) throw new Error("something of a mod of this PC would be published: " + f);
+  }
+  own.push(...names.filter((n) => !own.includes(n)));
+}
 console.log("own mods kept out:", own.join(", ") || "none");
 if (dry) { console.log("dry run: nothing published"); process.exit(0); }
 const git = (...a) => run("git", ["-C", REPO, ...a]);

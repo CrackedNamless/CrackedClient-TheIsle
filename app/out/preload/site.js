@@ -1,6 +1,6 @@
 "use strict";
 // Tells the client when a text field of the page has the keyboard, so that typing does not trigger hotkeys.
-const { ipcRenderer } = require("electron");
+const { ipcRenderer, webFrame } = require("electron");
 const isText = (el) => !!el?.matches?.("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), textarea, [contenteditable=true]");
 window.addEventListener("focusin", (e) => ipcRenderer.send("site:typing", isText(e.target)), true);
 window.addEventListener("focusout", () => ipcRenderer.send("site:typing", false), true);
@@ -125,7 +125,116 @@ if (location.origin === "https://den.dinoden.gg") {
     el.style.left = (pin.x - MAP.x) / MAP.size * 100 + "%";
     el.style.top = (pin.y - MAP.y) / MAP.size * 100 + "%";
   };
-  const zoom = (v, deltaY, clientX, clientY) => v.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX, clientY, ctrlKey: true, bubbles: true, cancelable: true }));
+  let ownMap = null, ownBox = null, ownTiles = new Map(), ownNext = 0;
+  const OWN_TILES = 60;
+  const ownStyle = document.createElement("style");
+  const ownRect = () => ({ x: (ownMap.x - MAP.x) / MAP.size, y: (ownMap.y - MAP.y) / MAP.size, w: ownMap.width / MAP.size, h: ownMap.height / MAP.size });
+  /** How far the stage is moved, as a share of its size. */
+  const ownShift = () => ownMap ? { x: Math.max(0, -ownRect().x), y: Math.max(0, -ownRect().y) } : { x: 0, y: 0 };
+  const ownDrop = () => {
+    for (const c of ownTiles.values()) c.width = 0;
+    ownTiles = new Map();
+    ownBox?.remove();
+    ownBox = null;
+  };
+  const ownImage = async (name, c, side) => {
+    const m = ownMap, bytes = await ipcRenderer.invoke("mods:map-image", name);
+    if (!bytes || m !== ownMap) return false;
+    const b = await createImageBitmap(new Blob([bytes], { type: "image/webp" }));
+    c.width = side || b.width;
+    c.height = side || b.height;
+    c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+    b.close();
+    return true;
+  };
+  const ownSet = (m) => {
+    ownDrop();
+    ownMap = m;
+    const r = ownMap && ownRect(), s = ownShift(), pc = (v) => (v * 100).toFixed(4) + "%";
+    ownStyle.textContent = !ownMap ? "" : "html.cc-base .lm-stage { transform: translate(" + pc(s.x) + ", " + pc(s.y) + "); } html.cc-base .lm-viewport { background: " + ownMap.sea + " !important; } html.cc-base .lm-map { visibility: hidden !important; } html.cc-base .lm-tiles { display: none !important; } .cc-own { position: absolute; pointer-events: none; left: " + pc(r.x) + "; top: " + pc(r.y) + "; width: " + pc(r.w) + "; height: " + pc(r.h) + "; } .cc-own canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }";
+    document.documentElement?.setAttribute("data-cc-shift", s.x + "," + s.y);
+    ownDraw();
+  };
+  const ownDraw = () => {
+    if (!ownMap || !document.documentElement) return void document.documentElement?.classList.remove("cc-base");
+    const stage = document.querySelector(".lm-stage"), v = stage?.closest(".lm-viewport");
+    if (!v || !location.pathname.startsWith("/map")) return;
+    if (!ownStyle.isConnected) document.head.append(ownStyle);
+    if (!ownBox) {
+      const m = ownMap, box = ownBox = document.createElement("div"), c = document.createElement("canvas");
+      box.className = "cc-own";
+      box.append(c);
+      // The map of the page stays until this one is there.
+      ownImage("overview", c).then((ok) => ok && m === ownMap && document.documentElement.classList.add("cc-base")).catch(() => {
+      });
+    }
+    if (ownBox.parentNode !== stage) stage.prepend(ownBox);
+    const r = ownBox.getBoundingClientRect(), p = v.getBoundingClientRect(), n = ownMap.size / ownMap.tile, side = r.width / n;
+    // The overview is sharp enough up to its own size.
+    if (r.width * (window.devicePixelRatio || 1) <= ownMap.overview * 1.05) return;
+    const at = (a, b, from, size) => [Math.max(0, Math.floor((a - from) / size)), Math.min(ownMap.cols - 1, Math.floor((b - from) / size))];
+    const [x0, x1] = at(p.left, p.right, r.left, side), [y0, y1] = at(p.top, p.bottom, r.top, r.height / n);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const key = x + "_" + y;
+      let c = ownTiles.get(key);
+      if (c) ownTiles.delete(key);
+      else {
+        c = document.createElement("canvas");
+        c.width = c.height = 1;
+        // A hair larger: no seams between two of them.
+        c.style.cssText = "left:" + x / n * 100 + "%;top:" + y / n * 100 + "%;width:calc(" + 100 / n + "% + .6px);height:calc(" + 100 / n + "% + .6px)";
+        ownBox.append(c);
+        ownImage(key, c).catch(() => {
+        });
+      }
+      ownTiles.set(key, c);
+    }
+    for (const [key, c] of ownTiles) {
+      if (ownTiles.size <= OWN_TILES) break;
+      ownTiles.delete(key);
+      c.width = 0;
+      c.remove();
+    }
+  };
+  document.addEventListener("scroll", () => {
+    if (ownMap && !ownNext) ownNext = requestAnimationFrame(() => {
+      ownNext = 0;
+      ownDraw();
+    });
+  }, { capture: true, passive: true });
+  // Only the live map page: told by the client when it is there.
+  const ownAsk = () => ipcRenderer.invoke("mods:map").then(ownSet).catch(() => {
+  });
+  ipcRenderer.on("mods:map", (_e, m) => ownSet(m));
+  void ownAsk();
+  // "Find me" and the drops of the page scroll to a place of the stage as if it began at 0.
+  webFrame.executeJavaScript("(() => { const f = Element.prototype.scrollTo; Element.prototype.scrollTo = function (o, ...a) { const h = document.documentElement; if (o && typeof o === 'object' && h.classList.contains('cc-base') && this.classList.contains('lm-viewport')) { const s = this.querySelector('.lm-stage'), d = (h.getAttribute('data-cc-shift') || '0,0').split(',').map(Number); if (s) o = { ...o, left: (o.left || 0) + s.offsetLeft + s.offsetWidth * d[0], top: (o.top || 0) + s.offsetTop + s.offsetHeight * d[1] }; } return f.call(this, o, ...a); }; })()").catch(() => {
+  });
+  const zoomPage = (v, deltaY, clientX, clientY) => v.dispatchEvent(new WheelEvent("wheel", { deltaY, clientX, clientY, ctrlKey: true, bubbles: true, cancelable: true }));
+  /** The place under the pointer stays there: the page itself forgets that a narrow map is centred. */
+  let aim = null;
+  /** Is all of the map (A1 to H8 and what an own map shows around it) on the screen, also when it is k times as large? */
+  const whole = (v, k = 1) => {
+    const s = v.querySelector(".lm-stage"), all = ownMap ? Math.max(ownRect().w, ownRect().h) : 1;
+    return s.offsetHeight * k * all <= v.clientHeight + 4 && s.offsetWidth * k * all <= v.clientWidth + 4;
+  };
+  const zoom = (v, deltaY, clientX, clientY) => {
+    // That is as far out as it goes.
+    if (deltaY > 0 && whole(v)) return;
+    const stage = v.querySelector(".lm-stage"), a = stage.getBoundingClientRect(), t = performance.now();
+    // As long as the map is too narrow to be moved, the place is only remembered.
+    if (!aim || t - aim.t > 1500 || Math.hypot(clientX - aim.x, clientY - aim.y) > 4) aim = { x: clientX, y: clientY, u: (clientX - a.left) / a.width, w: (clientY - a.top) / a.height };
+    aim.t = t;
+    const { u, w } = aim;
+    zoomPage(v, deltaY, clientX, clientY);
+    setTimeout(() => {
+      const b = stage.getBoundingClientRect();
+      if (b.width === a.width) return;
+      v.scrollLeft += b.left + u * b.width - clientX;
+      v.scrollTop += b.top + w * b.height - clientY;
+      ownDraw();
+    });
+  };
   // Own marker and group: moved by the client's live data, not by the refresh of the page.
   const pct = (v, from) => ((v - from) / MAP.size * 100).toFixed(3) + "%";
   let now = null;
@@ -325,19 +434,39 @@ if (location.origin === "https://den.dinoden.gg") {
     if (document.hidden || !location.pathname.startsWith("/map")) return;
     draw();
     drawLive();
+    ownDraw();
     if (now) refresh();
     // The server the page itself has selected.
     const name = document.querySelector(".lm-srv.on .nm")?.textContent.trim() || "";
     if (name && name !== shown) ipcRenderer.send("site:server", shown = name);
     // Starts as large as the screen allows.
     const v = document.querySelector(".lm-viewport"), s = v?.querySelector(".lm-stage");
-    if (!s || !document.documentElement.classList.contains("cc-map") || fitted === v) return;
+    if (!s || !document.documentElement.classList.contains("cc-map") ) return;
     const r = v.getBoundingClientRect();
-    if (s.offsetHeight * 1.15 <= v.clientHeight && s.offsetWidth * 1.15 <= v.clientWidth) zoom(v, -1, r.x + r.width / 2, r.y + r.height / 2);
+    // Never smaller than the screen allows, however it got there.
+    if (whole(v, 1.17)) zoom(v, -1, r.x + r.width / 2, r.y + r.height / 2);
+    else if (fitted !== v && !whole(v) && s.offsetWidth > 400) zoom(v, 1, r.x + r.width / 2, r.y + r.height / 2);
     else fitted = v;
   }, 250);
+  // The other ways the page has to zoom out.
+  const stop = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener("click", (e) => {
+    const v = document.querySelector(".lm-viewport");
+    if (v && e.target?.closest?.(".lm-zoom button[aria-label='Zoom out']") && whole(v)) stop(e);
+    // "Fit the map to the screen": all of it.
+    if (e.target?.closest?.(".lm-zoom-v")) fitted = null;
+  }, true);
+  window.addEventListener("keydown", (e) => {
+    const v = document.querySelector(".lm-viewport");
+    if (v && e.key === "-" && !isText(e.target) && whole(v)) stop(e);
+    if (e.key === "0" && !isText(e.target)) fitted = null;
+  }, true);
   window.addEventListener("wheel", (e) => {
     const v = view(e);
+    if (v && e.isTrusted && e.ctrlKey && e.deltaY > 0 && whole(v)) return stop(e);
     if (!v || !e.isTrusted || e.ctrlKey || !e.deltaY) return;
     e.preventDefault();
     e.stopPropagation();
@@ -346,6 +475,7 @@ if (location.origin === "https://den.dinoden.gg") {
   }, { capture: true, passive: false });
   window.addEventListener("pointerdown", (e) => {
     const v = view(e), r = v?.getBoundingClientRect();
+    aim = null;
     down = v && e.isTrusted && e.button === 0 && !e.target.closest("button, a") && e.clientX < r.left + v.clientLeft + v.clientWidth && e.clientY < r.top + v.clientTop + v.clientHeight ? { x: e.clientX, y: e.clientY, v } : null;
   }, true);
   window.addEventListener("pointerup", (e) => {
@@ -353,7 +483,8 @@ if (location.origin === "https://den.dinoden.gg") {
     down = null;
     if (!r || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 6) return;
     const u = (e.clientX - r.left) / r.width, w = (e.clientY - r.top) / r.height;
-    if (!(u >= 0 && u <= 1 && w >= 0 && w <= 1)) return;
+    const e0 = ownMap ? ownRect() : { x: 0, y: 0, w: 1, h: 1 };
+    if (!(u >= Math.min(0, e0.x) && u <= Math.max(1, e0.x + e0.w) && w >= Math.min(0, e0.y) && w <= Math.max(1, e0.y + e0.h))) return;
     pin = { x: u * MAP.size + MAP.x, y: w * MAP.size + MAP.y };
     ipcRenderer.send("site:waypoint", "set", pin);
     draw();

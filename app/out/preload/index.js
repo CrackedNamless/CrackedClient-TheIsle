@@ -131,4 +131,16 @@ const api = {
   }
 };
 api.mods = { points: () => electron.ipcRenderer.invoke("mods:points") };
+/** The own map of the user (see mods), now and whenever it changes. */
+api.mods.onMap = (cb) => {
+  let told = false;
+  const h = (_e, m) => {
+    told = true;
+    cb(m);
+  };
+  electron.ipcRenderer.on("mods:map", h);
+  electron.ipcRenderer.invoke("mods:map").then((m) => told || !m || cb(m)).catch(() => {
+  });
+  return () => electron.ipcRenderer.removeListener("mods:map", h);
+};
 electron.contextBridge.exposeInMainWorld("crackedClient", api);

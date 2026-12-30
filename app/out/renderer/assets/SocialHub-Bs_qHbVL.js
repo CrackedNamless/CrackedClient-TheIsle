@@ -8234,6 +8234,18 @@ function worldToImage(posX, posY) {
   const v = natY / REF_H;
   return { u, v };
 }
+/** Own map of the user with its place in the coordinates of worldToImage: u, v, w, h. */
+let mmOwn = null;
+const mmOwnUsers = /* @__PURE__ */ new Set();
+function mmOwnPlace(m) {
+  if (!m) return null;
+  const a = worldToImage(m.x, m.y), b = worldToImage(m.x + m.width, m.y + m.height);
+  return { ...m, u: a.u, v: a.v, w: b.u - a.u, h: b.v - a.v };
+}
+window.crackedClient?.mods?.onMap?.((m) => {
+  mmOwn = mmOwnPlace(m);
+  for (const f of mmOwnUsers) f();
+});
 function pixelsPerMeter(imageSize) {
   const pxPerUnit = imageSize / REF_W * MAP_CFG.scale;
   return pxPerUnit / 10;
@@ -8880,12 +8892,12 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
     };
     const mates = /* @__PURE__ */ new Map();
     function loadImage() {
-      img = getSharedImage(assetUrl(MINIMAP_IMAGE_PATH));
+      img = getSharedImage(mmOwn ? `${mmOwn.url}overview.webp?${mmOwn.stamp}` : assetUrl(MINIMAP_IMAGE_PATH));
       dirty = true;
     }
     let tiles = null;
     function tileBase() {
-      return assetUrl(MINIMAP_TILES_PATH);
+      return mmOwn ? mmOwn.url.slice(0, -1) : assetUrl(MINIMAP_TILES_PATH);
     }
     function ensureTiles() {
       const base = tileBase();
@@ -8895,6 +8907,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
         releaseImage(im);
       }
       tiles = { ...MINIMAP_TILES_DEFAULT, base, images: /* @__PURE__ */ new Map(), order: [] };
+      if (mmOwn) return void Object.assign(tiles, { size: mmOwn.size, tile: mmOwn.tile, cols: mmOwn.cols });
       loadTilesManifest(MINIMAP_TILES_PATH).then((m) => {
         if (m && tiles && tiles.base === base) {
           tiles.size = m.size;
@@ -9056,13 +9069,14 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
       if (props.shape === "round") ctx.arc(half, half, half - 1, 0, Math.PI * 2);
       else ctx.rect(1, 1, size - 2, size - 2);
       ctx.clip();
-      ctx.fillStyle = "rgba(11, 9, 18, 0.85)";
+      ctx.fillStyle = mmOwn ? mmOwn.sea : "rgba(11, 9, 18, 0.85)";
       ctx.fillRect(0, 0, size, size);
       const rot = props.rotate ? -shown : 0;
       const online = props.self.online && !!props.self.position && selfTrack.init;
       if (drawable && online) {
-        const N = img.naturalWidth;
-        const NH = img.naturalHeight || N;
+        // An own map covers another part of the world: N is what the whole of the usual coordinates measures in its pixels.
+        const own = mmOwn, IN = img.naturalWidth, N = own ? IN / own.w : IN;
+        const NH = own ? IN : img.naturalHeight || N;
         const ppm = pixelsPerMeter(N);
         const scale = size / (props.rangeMeters * ppm);
         const { u, v } = worldToImage(selfTrack.x, selfTrack.y);
@@ -9073,14 +9087,19 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
         if (rot) ctx.rotate(rot);
         ctx.scale(scale, scale);
         ctx.translate(-cx, -cy);
+        const stretch = own ? own.h / own.w : 1, mx = own ? cx - own.u * N : cx, my = own ? (cy - own.v * N) / stretch : cy;
+        if (own) {
+          ctx.translate(own.u * N, own.v * N);
+          ctx.scale(1, stretch);
+        }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = scale < 1 ? "medium" : "low";
-        drawMapLayer(ctx, drawable, N, NH, cx, cy, scale, reach);
+        drawMapLayer(ctx, drawable, IN, NH, mx, my, scale, reach * 1.01);
         if (scale > 1 && tiles) {
-          const r = N / tiles.size;
+          const r = IN / tiles.size;
           const t = tiles.tile;
-          const x0 = Math.max(0, Math.floor((cx - reach) / r / t)), x1 = Math.min(tiles.cols - 1, Math.floor((cx + reach) / r / t));
-          const y0 = Math.max(0, Math.floor((cy - reach) / r / t)), y1 = Math.min(tiles.cols - 1, Math.floor((cy + reach) / r / t));
+          const x0 = Math.max(0, Math.floor((mx - reach) / r / t)), x1 = Math.min(tiles.cols - 1, Math.floor((mx + reach) / r / t));
+          const y0 = Math.max(0, Math.floor((my - reach * 1.01) / r / t)), y1 = Math.min(tiles.cols - 1, Math.floor((my + reach * 1.01) / r / t));
           for (let ty = y0; ty <= y1; ty++) {
             for (let tx = x0; tx <= x1; tx++) {
               const im = tileImage(tx, ty);
@@ -9313,11 +9332,17 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
     onMounted(() => {
       window.addEventListener("ccm:waypoint", onWaypoint);
       window.addEventListener("storage", onStorage);
+      mmOwnUsers.add(ownChanged);
       loadImage();
       ensureTiles();
       draw();
     });
+    const ownChanged = () => {
+      loadImage();
+      ensureTiles();
+    };
     onBeforeUnmount(() => {
+      mmOwnUsers.delete(ownChanged);
       offMouse?.();
       offKeys?.();
       clearTimeout(nextDraw);

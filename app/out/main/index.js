@@ -3814,6 +3814,44 @@ const mods = {
     }
     return out;
   },
+  /** Own map of the first mod that has one: { dir, url, x, y, width, height (world, cm), size, tile, cols, overview (pixels), sea, credit }, or null. */
+  map: null,
+  readMap() {
+    this.map = null;
+    for (const name of this.names()) {
+      const dir = path.join(this.dir(), name, "basemap"), label = name + "/basemap", file = path.join(dir, "basemap.json");
+      try {
+        if (!fs.existsSync(file)) continue;
+        const j = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")), num = (k, min, max) => {
+          if (!(Number.isFinite(j[k]) && j[k] >= min && j[k] <= max)) throw new Error('"' + k + '" is missing or wrong');
+          return j[k];
+        };
+        const m = { x: num("x", -5e6, 5e6), y: num("y", -5e6, 5e6), width: num("width", 1e4, 1e7), height: num("height", 1e4, 1e7), size: num("size", 256, 32768), tile: num("tile", 64, 2048), overview: num("overview", 256, 4096) };
+        if (!fs.existsSync(path.join(dir, "overview.webp"))) throw new Error("overview.webp is missing");
+        this.map = { ...m, dir, cols: Math.ceil(m.size / m.tile), sea: /^#[0-9a-f]{6}$/i.test(j.sea) ? j.sea : "#0b2651", credit: typeof j.credit === "string" ? j.credit.slice(0, 60) : "", url: require("node:url").pathToFileURL(dir).href + "/", stamp: fs.statSync(file).mtimeMs };
+        this.note(label + " loaded");
+        return;
+      } catch (e) {
+        this.note(label + " not used: " + e.message);
+      }
+    }
+  },
+  /** What the pages are told: never where it is on this PC. */
+  mapFor(site) {
+    if (!this.map) return null;
+    const { dir, url, ...m } = this.map;
+    return site ? m : { ...m, url };
+  },
+  tellMap() {
+    const was = JSON.stringify(this.map);
+    this.readMap();
+    if (JSON.stringify(this.map) === was) return;
+    for (const wc of electron.webContents.getAllWebContents()) {
+      if (wc.isDestroyed()) continue;
+      const part = this.pages.get(wc)?.part;
+      if (part) wc.send("mods:map", this.mapFor(part !== "app" && part !== "overlay"));
+    }
+  },
   /** A page was loaded. */
   async put(wc, part, first) {
     if (!this.known.has(wc)) {
@@ -3873,6 +3911,10 @@ const mods = {
     const out = [];
     for (const name of this.names()) {
       out.push(name);
+      try {
+        out.push(fs.statSync(path.join(this.dir(), name, "basemap", "basemap.json")).mtimeMs);
+      } catch {
+      }
       for (const part of MOD_PARTS) for (const ext of ["css", "js"]) {
         try {
           const s = fs.statSync(path.join(this.dir(), name, part + "." + ext));
@@ -3889,6 +3931,7 @@ const mods = {
     } catch (e) {
       this.note("folder: " + e.message);
     }
+    this.readMap();
     setInterval(() => this.check(), 1500);
   },
   check() {
@@ -3898,6 +3941,7 @@ const mods = {
       // The same twice in a row: nothing is being copied any more.
       if (this.applied !== null) this.told.clear();
       this.applied = now;
+      this.tellMap();
       for (const [wc, page] of this.pages) void this.sync(wc, page);
       refreshTrayMenu();
     }
@@ -5386,6 +5430,14 @@ function applyLoginItem(s) {
   }
 }
 function registerIpc() {
+  // The own map of the user: only the page of the live map and the client's own pages ask for it.
+  const ownPage = (e) => !!e.sender && [mainWin, overlayWin].some((w) => w && !w.isDestroyed() && w.webContents === e.sender);
+  const denMap = (e) => denHub.view?.webContents === e.sender && e.senderFrame === e.sender.mainFrame && new URL(e.senderFrame.url).origin === HUB_ORIGIN;
+  electron.ipcMain.handle("mods:map", (e) => ownPage(e) ? mods.mapFor(false) : denMap(e) ? mods.mapFor(true) : null);
+  electron.ipcMain.handle("mods:map-image", async (e, name) => {
+    if (!denMap(e) || !mods.map || typeof name !== "string" || !/^(overview|\d{1,3}_\d{1,3})$/.test(name)) return null;
+    return fs.promises.readFile(path.join(mods.map.dir, name + ".webp")).catch(() => null);
+  });
   // For scripts of mods: the points of the live map of the server the user plays on. null = none to show.
   electron.ipcMain.handle("mods:points", async () => {
     const server = denHub.server();

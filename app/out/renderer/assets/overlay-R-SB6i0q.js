@@ -778,6 +778,19 @@ const CCM_LAYERS = {
   water: { url: new URL("./ccm-map/water/", import.meta.url).href, m: {"w":7800,"h":7817,"tile":512,"cols":16,"rows":16,"overview":3072,"overviewH":3079,"have":["10_10","10_5","10_6","10_7","10_8","10_9","11_2","11_3","11_4","11_5","11_6","11_8","12_3","12_4","12_5","12_6","13_4","13_5","13_6","13_7","2_10","2_11","2_12","3_12","3_6","3_7","3_8","3_9","4_10","4_11","4_12","4_9","5_12","5_6","5_7","5_9","6_6","6_7","7_4","7_5","8_4","8_5","8_7","8_8","8_9","9_10","9_11","9_4","9_5","9_6","9_7","9_8","9_9"]} }
 };
 for (const l of Object.values(CCM_LAYERS)) l.m.haveSet = new Set(l.m.have);
+/** Own map of the user as a layer, with its place in the coordinates of the map: u, v, w, h. */
+const ccmOwn = ref(null);
+window.crackedClient?.mods?.onMap?.((m) => {
+  if (!m) return void (ccmOwn.value = null);
+  const a = worldToImage(m.x, m.y), b = worldToImage(m.x + m.width, m.y + m.height), have = [];
+  for (let y = 0; y < m.cols; y++) for (let x = 0; x < m.cols; x++) have.push(x + "_" + y);
+  // Frozen: not turned into something reactive down to the last tile.
+  ccmOwn.value = Object.freeze({ url: m.url, sea: m.sea, credit: m.credit, u: a.u, v: a.v, w: b.u - a.u, h: b.v - a.v, m: { w: m.size, h: m.size, tile: m.tile, cols: m.cols, rows: m.cols, overview: m.overview, overviewH: m.overview, haveSet: new Set(have) } });
+});
+const ccmExtent = () => {
+  const o = ccmOwn.value;
+  return o ? { u0: Math.min(0, o.u), v0: Math.min(0, o.v), u1: Math.max(1, o.u + o.w), v1: Math.max(1, o.v + o.h) } : { u0: 0, v0: 0, u1: 1, v1: 1 };
+};
 const CCM_FULL = 10192;
 const CCM_ZMAX = -0.5;
 const CCM_ZFOCUS = -1;
@@ -972,7 +985,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
     let baseCtx = null, overCtx = null;
     const layers = {};
     function makeLayer(key) {
-      const def = CCM_LAYERS[key];
+      const def = key === "own" ? ccmOwn.value : CCM_LAYERS[key];
       const ov = new Image();
       ov.decoding = "async";
       ov.addEventListener("load", () => {
@@ -1054,12 +1067,20 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       return CCM_FULL * Math.pow(2, z);
     }
     function minZoom() {
-      const fit = Math.log2(Math.max(200, Math.min(view.W, view.H) * 0.92) / CCM_FULL);
-      return Math.min(-4, fit);
+      const e = ccmExtent();
+      return Math.log2(Math.max(200, Math.min(view.W / (e.u1 - e.u0), view.H / (e.v1 - e.v0)) * 0.98) / CCM_FULL);
     }
     function clampView() {
-      view.u = Math.min(1, Math.max(0, view.u));
-      view.v = Math.min(1, Math.max(0, view.v));
+      // Far out all of the map stays on the screen; the closer, the nearer its edge may come to the middle.
+      const e = ccmExtent(), t = Math.min(1, Math.max(0, view.z - minZoom())), s = scale();
+      const at = (p, from, to, half, pad = 0) => {
+        const a = Math.min(to - half, from + half), b = Math.max(a, to - half, from + half - pad);
+        return Math.min(b + (to - b) * t, Math.max(a + (from - a) * t, p));
+      };
+      // Not below the list on the left, if there is room beside it.
+      const list = sidebarOpen.value ? 350 : 0;
+      view.u = at(view.u, e.u0, e.u1, view.W / 2 / s, (e.u1 - e.u0) * s + list <= view.W ? list / s : 0);
+      view.v = at(view.v, e.v0, e.v1, view.H / 2 / s);
     }
     function toScreen(u, v) {
       const s = scale();
@@ -1088,24 +1109,24 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       if (view.z < zmin) view.z = view.tz = zmin;
       baseDirty = overDirty = true;
     }
-    function drawLayer(ctx, img, s, o) {
+    function drawLayer(ctx, img, s, o, sh = s) {
       const N = img.naturalWidth || img.width, NH = img.naturalHeight || img.height;
       if (!N) return;
       const mip = ccmMip(img, N, NH, s * (N / Math.max(N, NH)));
       if (!mip) return;
-      const kx = mip.w / s, ky = mip.h / s;
+      const kx = mip.w / s, ky = mip.h / sh;
       const sx0 = Math.max(0, Math.floor(-o.x * kx)), sy0 = Math.max(0, Math.floor(-o.y * ky));
       const sx1 = Math.min(mip.w, Math.ceil((view.W - o.x) * kx)), sy1 = Math.min(mip.h, Math.ceil((view.H - o.y) * ky));
       if (sx1 <= sx0 || sy1 <= sy0) return;
       ctx.drawImage(mip.c, sx0, sy0, sx1 - sx0, sy1 - sy0, o.x + sx0 / kx, o.y + sy0 / ky, (sx1 - sx0) / kx, (sy1 - sy0) / ky);
     }
-    function drawTiled(ctx, L, s, o) {
+    function drawTiled(ctx, L, s, o, sh = s) {
       const m = L.m;
-      if (imageReady(L.ov)) drawLayer(ctx, L.ov, s, o);
+      if (imageReady(L.ov)) drawLayer(ctx, L.ov, s, o, sh);
       else baseDirty = true;
       if (s <= m.overview * 1.02) return;
-      const sx = s / m.w, sy = s / m.h, T = m.tile;
-      const a = toUV(0, 0), b = toUV(view.W, view.H);
+      const sx = s / m.w, sy = sh / m.h, T = m.tile;
+      const a = { u: -o.x / s, v: -o.y / sh }, b = { u: (view.W - o.x) / s, v: (view.H - o.y) / sh };
       const x0 = Math.max(0, Math.floor(a.u * m.w / T)), x1 = Math.min(m.cols - 1, Math.floor(b.u * m.w / T));
       const y0 = Math.max(0, Math.floor(a.v * m.h / T)), y1 = Math.min(m.rows - 1, Math.floor(b.v * m.h / T));
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -1124,15 +1145,17 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       if (!ctx) return;
       const dpr = c.width / Math.max(1, view.W);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = CCM_SEA;
+      const own = ccmOwn.value;
+      ctx.fillStyle = own ? own.sea : CCM_SEA;
       ctx.fillRect(0, 0, view.W, view.H);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "medium";
       const s = scale();
       const o = toScreen(0, 0);
-      drawTiled(ctx, layers.base, s, o);
+      if (own) drawTiled(ctx, layers.own ||= makeLayer("own"), s * own.w, { x: o.x + own.u * s, y: o.y + own.v * s }, s * own.h);
+      else drawTiled(ctx, layers.base ||= makeLayer("base"), s, o);
       if (showWater.value) {
-        ctx.globalAlpha = 0.8;
+        ctx.globalAlpha = own ? 0.45 : 0.8;
         drawTiled(ctx, layers.water, s, o);
         ctx.globalAlpha = 1;
       }
@@ -1367,10 +1390,13 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       for (const tr of fmMates.values()) if (ccmmStep(tr, now)) moved = true;
       if (follow.value && !dragging && !fly) {
         const me = selfUV();
-        if (me && (Math.abs(me.u - view.u) > 1e-7 || Math.abs(me.v - view.v) > 1e-7)) {
+        if (me) {
+          const { u, v } = view;
           view.u = me.u;
           view.v = me.v;
-          baseDirty = true;
+          clampView();
+          if (Math.abs(u - view.u) > 1e-7 || Math.abs(v - view.v) > 1e-7) baseDirty = true;
+          else view.u = u, view.v = v;
         }
       }
       if (focusId && now > focusUntil) {
@@ -1532,7 +1558,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
     function track() {
       const me = selfUV();
       if (!me) {
-        flyTo(0.5, 0.5, minZoom());
+        flyTo(...whole());
         return;
       }
       follow.value = true;
@@ -1542,7 +1568,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       waypoint.value = null;
       popup.value = null;
       follow.value = false;
-      flyTo(0.5, 0.5, minZoom());
+      flyTo(...whole());
     }
     function toggleSet(r, id) {
       const n = new Set(r.value);
@@ -1607,9 +1633,24 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       } catch {
       }
     }
+    // A map put into the folder, changed or taken away while this one is open.
+    watch(ccmOwn, () => {
+      const L = layers.own;
+      delete layers.own;
+      if (L) {
+        for (const im of L.tiles.values()) im.src = "";
+        L.ov.src = "";
+      }
+      view.tz = Math.max(minZoom(), view.tz);
+      clampView();
+      baseDirty = overDirty = true;
+    });
+    const whole = () => {
+      const e = ccmExtent();
+      return [(e.u0 + e.u1) / 2, (e.v0 + e.v1) / 2, minZoom()];
+    };
     let ro = null;
     onMounted(() => {
-      layers.base = makeLayer("base");
       layers.water = makeLayer("water");
       resize();
       const me = selfUV();
@@ -1619,6 +1660,7 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
         view.z = view.tz = Math.max(minZoom(), CCM_ZFOCUS - 1);
         follow.value = true;
       } else {
+        [view.u, view.v] = whole();
         view.z = view.tz = minZoom();
       }
       if (typeof ResizeObserver === "function" && root.value) {
@@ -1736,7 +1778,8 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
       const pos = props.self.position;
       return V("div", { ref: root, class: "ccm-map-page", onContextmenu: (e) => e.preventDefault() }, [
         V("div", { class: "ccm-map-layer", onWheel, onMousedown: onDown }, [
-          V("canvas", { ref: baseCanvas, class: "ccm-canvas", style: { filter: CCM_BASE_FILTER } }),
+          V("canvas", { ref: baseCanvas, class: "ccm-canvas", style: { filter: ccmOwn.value ? "none" : CCM_BASE_FILTER } }),
+          ccmOwn.value?.credit ? V("div", { style: { position: "absolute", right: "80px", bottom: "26px", zIndex: 3, pointerEvents: "none", font: "600 11px/1 Rajdhani, sans-serif", color: "rgba(255,255,255,.7)", textShadow: "0 1px 2px #000" } }, ccmOwn.value.credit) : null,
           V("div", { class: "ccm-map-vignette" }),
           V("canvas", { ref: overCanvas, class: normalizeClass(["ccm-canvas ccm-canvas-over", { "is-hover": !!hoverZone.value }]) }),
           V("div", { ref: wpEl, class: "ccm-pin-click-container", style: { display: "none" } }, [V("div", { class: "ccm-pin-click" }, [V("span", { class: "ccm-pin-click-ring" }), V("span", { class: "ccm-pin-click-core" })])]),
