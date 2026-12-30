@@ -27,6 +27,14 @@ try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS
   hotkeys.lastMouseAt = 0; setOverlayMode("quests"); await w(300); const a = t0(); log = []; setOverlayMode("none"); await w(200); ok(his() && log[0][1] - a < 80, "closed with its key: back after " + (log[0][1] - a) + " ms");
   setOverlayMode("quests"); await w(200); mouse(true); setOverlayMode("none"); await w(50); setOverlayMode("inventory"); mouse(false); await w(900); ok(mine(), "another panel opened at once: stays here"); setOverlayMode("none"); await w(500);
   mouse(true); setOverlayMode("quests"); await w(100); setOverlayMode("none"); await w(2300); ok(his(), "a button that never comes up: given back after 2 s"); mouse(false);
+  { // Sign-in windows: made-up windows that are never really shown.
+    const P = el.BaseWindow.prototype, was = {}; for (const m of ["show", "focus", "center", "moveTop", "isVisible", "setAlwaysOnTop"]) was[m] = P[m];
+    P.show = function () { this.did = true; }; P.focus = P.center = P.moveTop = () => {}; P.isVisible = function () { return !!this.did; }; P.setAlwaysOnTop = function (v, l) { this.level = l; };
+    const force = gameWindow.forceForeground; for (const [name, x, mode] of [["crates", denSite, "crates"], ["Dino Den page", denHub, "crates"]]) {
+      gameWindow.forceForeground = force; setOverlayMode(mode); await w(400); mouse(true); gameWindow.forceForeground = () => { front = "signin"; return true; }; x === denSite ? x.signIn() : x.signIn("https://127.0.0.1:1/auth/steam"); const level = x.win?.level; await w(60); mouse(false); log = []; await w(1500);
+      ok(front === "signin" && !log.length && through && level === "screen-saver", name + ": the sign-in window stays in front of the game: " + front); x.close(); front = "other"; gameWindow.forceForeground = force; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(700); ok(his(), name + ": window closed, the next panel gives back to the game as always"); }
+    Object.assign(P, was);
+  }
   hotkeys.lastMouseAt = 0; lies = 2; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(500); ok(his(), "Windows says yes but does not do it: tried again");
   lies = 0; log = []; setOverlayMode("quests"); await w(300); setOverlayMode("none"); await w(45); front = "other"; await w(400); ok(his(), "taken away right after closing: brought back");
   setOverlayMode("quests"); await w(300); log = []; setOverlayMode("none"); await w(600); front = "other"; await w(700); ok(front === "other" && log.length === 1, "left the game later: not pulled back"); front = "game";

@@ -4678,6 +4678,9 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
     };
   }
 });
+const chatItaOn = /* @__PURE__ */ ref(false);
+void window.crackedClient.chatIta?.has?.().then((v) => chatItaOn.value = v === true, () => {
+});
 const KeyBindingInput = /* @__PURE__ */ _export_sfc(_sfc_main$a, [["__scopeId", "data-v-474ffb78"]]);
 const _hoisted_1$9 = { class: "page animate-fade-in" };
 const _hoisted_2$9 = { class: "panel relative mb-4 p-5" };
@@ -5091,6 +5094,34 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             label: "Clawcoins",
             hint: "Your CC balance. Open the main site once in game and sign in with Steam to see it."
           }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          chatItaOn.value ? (openBlock(), createBlock(_sfc_main$h, {
+            key: "overlay.showChatIta",
+            modelValue: unref(st).s.overlay.showChatIta !== false,
+            "onUpdate:modelValue": ($event) => unref(st).s.overlay.showChatIta = $event,
+            label: "Chat in Italian",
+            hint: "Reads the open chat of the game and shows it in Italian in the same place. With the mod chat-ita the translation runs on this PC and uses about 5 GB of memory while the game is open; with chat-ita-web the text of the messages goes to free AI services or to your own account."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          chatItaOn.value ? (openBlock(), createBlock(_sfc_main$h, {
+            key: "general.chatAuto",
+            modelValue: unref(st).s.general.chatAuto !== false,
+            "onUpdate:modelValue": ($event) => unref(st).s.general.chatAuto = $event,
+            label: "Italian line when the chat opens",
+            hint: "Opening the chat of the game to write brings up the line for Italian. Esc goes back to the game to write there directly."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          chatItaOn.value ? (openBlock(), createBlock(_sfc_main$h, {
+            key: "general.chatPaste",
+            modelValue: unref(st).s.general.chatPaste !== false,
+            "onUpdate:modelValue": ($event) => unref(st).s.general.chatPaste = $event,
+            label: "Put the English into the chat",
+            hint: "The client presses Ctrl+V in the game for you, and Enter to open the chat when it is closed. Off: the text is only copied."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          chatItaOn.value ? (openBlock(), createBlock(_sfc_main$h, {
+            key: "general.chatSend",
+            modelValue: unref(st).s.general.chatSend !== false,
+            "onUpdate:modelValue": ($event) => unref(st).s.general.chatSend = $event,
+            label: "And send it at once",
+            hint: "Enter in the Italian line also presses Enter in the game. Off: the English waits in the chat for your Enter."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
           unref(live).self.server?.den ? (openBlock(), createBlock(_sfc_main$h, {
             key: "overlay.showRain",
             modelValue: unref(st).s.overlay.showRain !== false,
@@ -5445,6 +5476,13 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
             "onUpdate:modelValue": ($event) => unref(st).s.hotkeys.crates = $event,
             label: "Main site",
             hint: "main.dinoden.gg and den.dinoden.gg inside the game, with your Clawcoins."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
+          chatItaOn.value ? (openBlock(), createBlock(KeyBindingInput, {
+            key: "hotkeys.chatWrite",
+            modelValue: unref(st).s.hotkeys.chatWrite,
+            "onUpdate:modelValue": ($event) => unref(st).s.hotkeys.chatWrite = $event,
+            label: "Write in Italian",
+            hint: "Turns an Italian line into English and sends it in the chat of the game."
           }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
           unref(live).self.server?.den ? (openBlock(), createBlock(KeyBindingInput, {
             key: "hotkeys.catchRain",

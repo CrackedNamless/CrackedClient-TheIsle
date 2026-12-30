@@ -1,0 +1,27 @@
+{
+  "about": "llama.cpp b13815, Windows x64, processor only. The client starts the translator of a mod only when its files are exactly these.",
+  "files": {
+    "ggml-base.dll": "3a6b3746f0b88909a07a63bd2f96ec28d2bbd4db9e962abb9ac9a2a04bbbc2d5",
+    "ggml-cpu-alderlake.dll": "7a3ade97e75c0a1f0de5a0f53d4ab6457d32b2afbb251af9ca8c4217c42c84da",
+    "ggml-cpu-cannonlake.dll": "300b4b2e0ca131a6fe6af1a13775f29026ec41e22f715ce6157399ea9e6c8a23",
+    "ggml-cpu-cascadelake.dll": "c7a13456523e71c18210ec4d989e1b9d6d2ad68bd775a5f300c853b9a93982bd",
+    "ggml-cpu-cooperlake.dll": "2e7304b4d94513e86baf3605de8f358d50696356d649487bb05335d24e82e1f2",
+    "ggml-cpu-haswell.dll": "112c9687eec55bc782dbe9ef5ce778b53ba8bd95cb9427cf2422a0ff55f8ef69",
+    "ggml-cpu-icelake.dll": "d99b17bf79f526e295c0906d1133bd05b2760877c44c3fcd6fe4fbe702a13fb6",
+    "ggml-cpu-ivybridge.dll": "9ebacd03ae27388d420994acac7287d128b76640f69a0ee46f96b2578b06e5c2",
+    "ggml-cpu-piledriver.dll": "1eb5bc69dc78ce5e5e3da34faa862627a26dddb58e121c5ebc70282cc66b518f",
+    "ggml-cpu-sandybridge.dll": "127fc854a0b9d660524aeafdb52208800c776a74bc25faf84475226cda968592",
+    "ggml-cpu-sapphirerapids.dll": "7d7e28451e99182d0715ba203bbe680b1ede3cbaf04d06a6cf88c7e06d5a081a",
+    "ggml-cpu-skylakex.dll": "68b5c3e3a0509066ee9526c790ded406d1d4531abaae3591135d2036ae74af1e",
+    "ggml-cpu-sse42.dll": "e400abd64ba3d499c3b91751888907b9342ce276b43ccd5d70111fb05b636298",
+    "ggml-cpu-x64.dll": "5c7baf4e4be46cd17834d5bbaab689f5eb9f9d1905a356b8dddb0cce6e21b6f3",
+    "ggml-cpu-zen4.dll": "da17dea6dae288071ea328316d5c31097fb2891293867904f52d9b42d25a0c2e",
+    "ggml.dll": "57bcd66154f821f4ff314cfdcb5235c95cccbba0fb6043442c9583a8e1622624",
+    "libomp.dll": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40",
+    "llama-common.dll": "1496613f016413a4d47146ade89a3a99ae971d701525ab644e302438a4fc92c2",
+    "llama-server-impl.dll": "03c9e6633948766c36a4b0881de8f87def3c35c0be5b5ca8c8905ea8a56f77ca",
+    "llama-server.exe": "ad7a9851f94ed5a7ce5166049c6e4dd4a1252a1c7476b9d65688fd9dbc9c9043",
+    "llama.dll": "794f530979868ea823133b69b494c323308d3cbbfbac91a03b16cfcc4529a52f",
+    "mtmd.dll": "646600af6b428b01f30e8d463a04f3cb36a57433270af0ecc440f8fa826b097d"
+  }
+}

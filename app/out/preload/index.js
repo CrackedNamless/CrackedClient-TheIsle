@@ -57,6 +57,15 @@ const api = {
       electron.ipcRenderer.send("hotkeys:typing", v);
     }
   },
+  chatIta: {
+    has: () => electron.ipcRenderer.invoke("chatita:has"),
+    english: (text) => electron.ipcRenderer.invoke("chatita:english", text),
+    choose: (what) => electron.ipcRenderer.invoke("chatita:choose", what),
+    login: () => electron.ipcRenderer.invoke("chatita:login"),
+    tab: () => electron.ipcRenderer.invoke("chatita:tab"),
+    scroll: (lines) => electron.ipcRenderer.send("chatita:scroll", lines),
+    send: (italian, english) => electron.ipcRenderer.invoke("chatita:send", italian, english)
+  },
   overlay: {
     onViewMouse: (cb) => on("view:mouse", cb),
     onViewKeys: (cb) => on("view:keys", cb),
