@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
     shareGroupStats: true,
     favFriends: [],
     autoPrime: false,
+    modsOff: [],
     questAutoClaim: false,
     autoFreeze: false,
     autoFreezeMax: null
@@ -98,7 +99,8 @@ const DEFAULT_SETTINGS = {
   },
   hotkeys: {
     toggleOverlay: { type: "key", code: 3655, label: "Home" },
-    toggleMinimap: { type: "key", code: 67, label: "F9" },
+    toggleMinimap: null,
+    mods: { type: "key", code: 67, label: "F9" },
     toggleMap: { type: "key", code: 50, label: "M" },
     quickActions: { type: "key", code: 66, label: "F8" },
     inventory: { type: "key", code: 65, label: "F7" },
@@ -114,6 +116,13 @@ const DEFAULT_SETTINGS = {
     editOverlay: { type: "key", code: 3666, label: "Insert" }
   }
 };
+/** Saved before F9 was the menu of the mods: the minimap gives the key back. Somebody who uses F9 for something else keeps it. */
+function freeModsKey(saved, keys) {
+  if (!saved || saved.mods !== void 0) return;
+  const f9 = (b) => b?.type === "key" && b.code === 67;
+  if (f9(keys.toggleMinimap)) keys.toggleMinimap = null;
+  if (Object.entries(keys).some(([k, b]) => k !== "mods" && f9(b))) keys.mods = null;
+}
 function mergeSettings(saved) {
   const out = structuredClone(DEFAULT_SETTINGS);
   if (!saved || typeof saved !== "object") return out;
@@ -128,6 +137,7 @@ function mergeSettings(saved) {
     }
   };
   merge(out, saved);
+  freeModsKey(saved.hotkeys, out.hotkeys);
   return out;
 }
 const VITALS = [
@@ -688,6 +698,8 @@ function ensureNative$1() {
       RegisterRawInputDevices: user32.func("bool __stdcall RegisterRawInputDevices(RAWINPUTDEVICE* list, uint32 count, uint32 size)"),
       GetRawInputData: user32.func("uint32 __stdcall GetRawInputData(uintptr_t input, uint32 what, _Out_ uint8* data, _Inout_ uint32* size, uint32 header)"),
       GetCursorInfo: user32.func("bool __stdcall GetCursorInfo(_Inout_ uint8* info)"),
+      GetAsyncKeyState: user32.func("int16 __stdcall GetAsyncKeyState(int vk)"),
+      MapVirtualKeyW: user32.func("uint32 __stdcall MapVirtualKeyW(uint32 code, uint32 type)"),
       IsWindow: user32.func("bool __stdcall IsWindow(void* hwnd)"),
       IsWindowVisible: user32.func("bool __stdcall IsWindowVisible(void* hwnd)"),
       IsIconic: user32.func("bool __stdcall IsIconic(void* hwnd)"),
@@ -3346,6 +3358,31 @@ class Hotkeys extends node_events.EventEmitter {
   started = false;
   capture = null;
   pressed = /* @__PURE__ */ new Set();
+  /** Since when each of them is held. */
+  downAt = /* @__PURE__ */ new Map();
+  /** What Windows says: true, false, or null when it does not know the key. */
+  reallyDown(id) {
+    if (!fns?.GetAsyncKeyState) return null;
+    const [type, n] = id.split(":"), code = Number(n);
+    // The codes are scan codes; 0x0E, 0xE0 and 0xEE in front stand for the extended keys.
+    const vk = type === "mouse" ? [0, 1, 2, 4, 5, 6][code] : fns.MapVirtualKeyW(code > 255 ? 57344 | code & 255 : code, 3);
+    // The number pad goes by two names, depending on Num Lock.
+    const pad = type === "key" && { 71: 103, 72: 104, 73: 105, 75: 100, 76: 101, 77: 102, 79: 97, 80: 98, 81: 99, 82: 96, 83: 110 }[code];
+    return vk ? [vk, pad].some((k) => k && (fns.GetAsyncKeyState(k) & 32768) !== 0) : null;
+  }
+  /** Forgets keys whose release was missed. */
+  tidy() {
+    const now = Date.now();
+    for (const id of this.pressed) {
+      const since = now - (this.downAt.get(id) || 0);
+      // Windows notes a key a moment after this client hears of it.
+      if (since < 200) continue;
+      const down = this.reallyDown(id);
+      if (down === true || down === null && since < 15e3) continue;
+      this.pressed.delete(id);
+      console.log("[Hotkeys] release missed:", id);
+    }
+  }
   typingFocus = false;
   // a text field in one of our windows has focus
   chatOpen = false;
@@ -3402,6 +3439,7 @@ class Hotkeys extends node_events.EventEmitter {
       if (e.down) {
         if (this.pressed.has(id)) return;
         this.pressed.add(id);
+        this.downAt.set(id, Date.now());
       } else {
         this.pressed.delete(id);
       }
@@ -3425,6 +3463,7 @@ class Hotkeys extends node_events.EventEmitter {
     try {
       uIOhook.start();
       this.started = true;
+      setInterval(() => this.pressed.size && this.tidy(), 300);
       console.log("[Hotkeys] global hook started");
     } catch (e) {
       console.error("[Hotkeys] start failed:", e.message);
@@ -3473,6 +3512,7 @@ class Hotkeys extends node_events.EventEmitter {
     if (!e.down || suppressed) return;
     if (this.matches(s.hotkeys.toggleOverlay, e)) this.emit("toggleOverlay");
     if (this.matches(s.hotkeys.toggleMinimap, e)) this.emit("toggleMinimap");
+    if (this.matches(s.hotkeys.mods, e)) this.emit("mods");
     if (this.matches(s.hotkeys.toggleMap, e)) this.emit("toggleMap");
     if (this.matches(s.hotkeys.quickActions, e)) this.emit("quickActions");
     if (this.matches(s.hotkeys.inventory, e)) this.emit("inventory");
@@ -3773,6 +3813,12 @@ const MOD_PARTS = ["app", "overlay", "map", "ytmap"];
 const mods = {
   dir: () => path.join(path.dirname(process.execPath), "mods"),
   told: new Set(),
+  /** Being started again: off for a moment. */
+  paused: /* @__PURE__ */ new Set(),
+  /** Scripts that did not say how to stop: they wait for a fresh start of the client. */
+  stuck: /* @__PURE__ */ new Set(),
+  /** Scripts that stopped with an error: "<folder>/<part>" -> text. */
+  failed: /* @__PURE__ */ new Map(),
   /** Open pages: web contents -> what is in them now. */
   pages: new Map(),
   known: new WeakSet(),
@@ -3787,7 +3833,7 @@ const mods = {
   },
   names() {
     try {
-      return fs.readdirSync(this.dir(), { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name)).map((d) => d.name).sort();
+      return fs.readdirSync(this.dir(), { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name) && !this.isOff(d.name) && !this.paused.has(d.name)).map((d) => d.name).sort();
     } catch {
       return [];
     }
@@ -3895,7 +3941,7 @@ const mods = {
       for (const c of css) {
         if (gone()) return;
         const key = await wc.insertCSS(c.text).catch((e) => this.note(c.name + "/" + page.part + ".css: " + e.message));
-        page.css.push({ text: c.text, key });
+        page.css.push({ name: c.name, text: c.text, key });
       }
       for (const c of old) if (c.key && !gone()) await wc.removeInsertedCSS(c.key).catch(() => {
       });
@@ -3906,18 +3952,22 @@ const mods = {
       if (gone()) return;
       const clean = await wc.executeJavaScript("window.__ccMods?.[" + JSON.stringify(name) + "]?.() ?? false").catch(() => false);
       page.js.delete(name);
+      this.failed.delete(name + "/" + page.part);
       if (clean) continue;
       // It did not say how to stop: only a fresh start gets rid of it.
       this.note(name + " needs a restart of the client");
       this.restart = true;
+      this.stuck.add(name);
     }
-    if (this.restart) return;
     for (const [name, text] of js) {
-      if (page.js.has(name)) continue;
+      if (page.js.has(name) || this.stuck.has(name)) continue;
       if (gone()) return;
       page.js.set(name, text);
       const n = JSON.stringify(name), bad = await wc.executeJavaScript("(() => { const stops = []; (window.__ccMods ||= {})[" + n + "] = () => { const had = stops.length > 0; for (const f of stops.splice(0)) f(); return had; }; try { ((mod) => {" + text + "\n})({ name: " + n + ", onStop: (f) => { stops.push(f); } }); return \"\"; } catch (e) { return String(e); } })()").catch((e) => e.message);
-      if (bad) this.note(name + "/" + page.part + ".js: " + bad);
+      if (bad) {
+        this.failed.set(name + "/" + page.part, page.part + ".js: " + bad);
+        this.note(name + "/" + page.part + ".js: " + bad);
+      }
     }
   },
   state() {
@@ -3960,8 +4010,95 @@ const mods = {
     }
     if (this.restart) this.again();
   },
+  isOff: (name) => (settings.get().general.modsOff || []).includes(name),
+  /** All folders, also the ones that are off. "_name" is off too. */
+  list() {
+    let dirs = [];
+    try {
+      dirs = fs.readdirSync(this.dir(), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+    } catch {
+    }
+    const pages = [...this.pages.values()], has = (...p) => fs.existsSync(path.join(this.dir(), ...p));
+    return dirs.map((id) => {
+      const name = id.replace(/^_+/, "") || id, parts = [];
+      for (const [part, label] of [["overlay", "game overlay"], ["app", "client window"], ["map", "live map"], ["ytmap", "Yellowtones map"]]) if (has(id, part + ".css") || has(id, part + ".js")) parts.push({ id: part, label, active: pages.some((p) => p.part === part && (p.js.has(id) || p.css.some((c) => c.name === id))) });
+      if (has(id, "basemap", "basemap.json")) parts.push({ id: "basemap", label: "map picture", one: true, active: this.map?.dir === path.join(this.dir(), id, "basemap") });
+      if (has(id, "translate", "translate.json")) parts.push({ id: "translate", label: "chat translation", one: true, active: chatIta.mod?.name === id });
+      const on = !id.startsWith("_") && !this.isOff(id), info = this.about(id);
+      const problems = !on ? [] : [...[...this.told].filter((t) => t.startsWith(id + "/") && t.includes(" not used: ")).map((t) => t.slice(id.length + 1)), ...[...this.failed].filter(([k]) => k.startsWith(id + "/")).map(([, t]) => t), ...chatIta.mod?.name === id && chatIta.error ? [chatIta.error] : []];
+      let files = "";
+      if (!parts.length) try {
+        files = fs.readdirSync(path.join(this.dir(), id)).slice(0, 4).join(", ").slice(0, 120);
+      } catch {
+      }
+      return { id, name, title: info.title || name, version: info.version, author: info.author, description: info.description, on, parts, problems: [...new Set(problems)].map((t) => t.slice(0, 200)), unknown: !parts.length, files, stuck: this.stuck.has(id) };
+    }).sort((a, b) => a.unknown - b.unknown || a.title.localeCompare(b.title));
+  },
+  /** What a mod says about itself in mod.json: title, description, version, author. */
+  about(id) {
+    const file = path.join(this.dir(), id, "mod.json");
+    try {
+      if (fs.statSync(file).size > 16384) return {};
+      const j = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")), text = (k, max) => ["string", "number"].includes(typeof j?.[k]) ? String(j[k]).replace(/\s+/g, " ").trim().slice(0, max) : "";
+      return { title: text("title", 60), description: text("description", 200), version: text("version", 20), author: text("author", 40) };
+    } catch {
+      return {};
+    }
+  },
+  view() {
+    return { mods: this.list(), restart: this.restart };
+  },
+  one(id) {
+    const m = this.list().find((x) => x.id === id);
+    if (!m) throw new Error("This mod is not in the folder any more.");
+    return m;
+  },
+  /** Brings everything in line with the folder and the switches now. */
+  async apply() {
+    this.told.clear();
+    this.seen = this.applied = this.state();
+    this.tellMap();
+    chatIta.lookAt = 0;
+    if (chatIta.timer) chatIta.supervise();
+    refreshTrayMenu();
+    await Promise.all([...this.pages].map(([wc, page]) => this.sync(wc, page)));
+  },
+  async turn(id, on) {
+    const m = this.one(id);
+    let name = id;
+    if (on && id.startsWith("_")) {
+      name = m.name;
+      if (fs.existsSync(path.join(this.dir(), name))) throw new Error("There is already a folder " + name + ".");
+      fs.renameSync(path.join(this.dir(), id), path.join(this.dir(), name));
+    }
+    const off = (settings.get().general.modsOff || []).filter((n) => n !== name);
+    if (!on) off.push(name);
+    settings.patch("general", { modsOff: off });
+    console.log("[Mods]", name, on ? "turned on" : "turned off");
+    await this.apply();
+    return this.view();
+  },
+  /** One mod, or all that are on: stopped, then started like at the beginning. */
+  async renew(id) {
+    const ids = id === null ? this.names() : [this.one(id).id].filter((n) => this.names().includes(n));
+    console.log("[Mods] starting again:", ids.join(", "));
+    for (const n of ids) this.paused.add(n);
+    try {
+      await this.apply();
+    } finally {
+      for (const n of ids) this.paused.delete(n);
+    }
+    await this.apply();
+    return this.view();
+  },
   /** Like after an update: not while a map, chat or sign-in is open. */
-  again() {
+  again(now) {
+    if (now && !quitting && !selfUpdate.busy && !selfUpdate.installing) {
+      setOverlayMode("none");
+      // The game gets the keyboard back first.
+      this.idleAt = 1;
+      return void setTimeout(() => this.again(), 600);
+    }
     if (quitting || selfUpdate.busy || selfUpdate.installing || overlayMode !== "none" || denSite.signingIn || denHub.signingIn || yellowtonesLive.signingIn) return void (this.idleAt = 0);
     this.idleAt ||= Date.now();
     if (Date.now() - this.idleAt < UPDATE_IDLE_MS) return;
@@ -5360,6 +5497,9 @@ function wireEvents() {
   hotkeys.on("toggleMinimap", () => {
     if (gameActive()) settings.patch("overlay", { showMinimap: !settings.get().overlay.showMinimap });
   });
+  hotkeys.on("mods", () => {
+    if (gameActive() && (overlayMode === "mods" || mods.list().length)) toggleOverlayMode("mods");
+  });
   hotkeys.on("editOverlay", () => {
     if (gameActive()) toggleOverlayMode("edit");
   });
@@ -5620,6 +5760,93 @@ function chatRows(words) {
   return out.map(({ name, text }) => ({ name, text: text.slice(0, CHAT_MAX) }));
 }
 /** The chat of the game in Italian, and back: only with a mod, mods/<name>/translate/. Either it brings the translator (translate.json, model.gguf, engine/) and nothing leaves this PC, or its translate.json says "mode": "online" and free AI services are asked. */
+/** The player's keys wait while a line goes into the bar of the game: with W held down the bar would be full of "w". Only those few moments; keys of the client itself pass, a release always passes, and what is still held for walking is pressed again afterwards. */
+const keyGuard = {
+  hook: null,
+  proc: null,
+  failed: false,
+  timer: null,
+  /** Really held keys, as "<scan code>" or "e<scan code>" for the extended ones. */
+  held: /* @__PURE__ */ new Set(),
+  api: null,
+  /** Codes of a key by its name above, and the keys that are pressed again: walking, running, crouching. */
+  id: (code) => (code > 255 ? "e" : "") + (code & 255),
+  again: () => ["W", "A", "S", "D", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "Shift", "ShiftRight", "Ctrl", "CtrlRight"].map((k) => UiohookKey[k]),
+  works() {
+    // Never on the keyboard of who runs the tests.
+    if (this.failed || process.env.CRACKED_HEADLESS || process.platform !== "win32") return false;
+    if (this.api) return true;
+    try {
+      const koffi = require("koffi"), user32 = koffi.load("user32.dll"), kernel32 = koffi.load("kernel32.dll");
+      const proto = koffi.proto("intptr __stdcall KeyGuardProc(int code, uintptr w, void* l)");
+      koffi.struct("KeyGuardEvent", { vk: "uint32", scan: "uint32", flags: "uint32", time: "uint32", extra: "uintptr" });
+      this.api = {
+        set: user32.func("void* __stdcall SetWindowsHookExW(int id, KeyGuardProc* f, void* mod, uint32 thread)"),
+        next: user32.func("intptr __stdcall CallNextHookEx(void* hook, int code, uintptr w, void* l)"),
+        off: user32.func("bool __stdcall UnhookWindowsHookEx(void* hook)"),
+        mod: kernel32.func("void* __stdcall GetModuleHandleW(const char16_t* name)")(null),
+        read: (l) => koffi.decode(l, "KeyGuardEvent")
+      };
+      this.proc = koffi.register((code, w, l) => code === 0 && this.event(Number(w), this.api.read(l)) ? 1 : this.api.next(null, code, w, l), koffi.pointer(proto));
+      return true;
+    } catch (e) {
+      this.failed = true;
+      console.warn("[Chat translation] keys cannot be held back:", e.message);
+      return false;
+    }
+  },
+  /** True: this key does not get through. */
+  event(w, e) {
+    // Pressed by a program, this one for example.
+    if (e.flags & 16) return false;
+    const id = (e.flags & 1 ? "e" : "") + (e.scan & 255);
+    if (w === 257 || w === 261) {
+      this.held.delete(id);
+      return false;
+    }
+    this.held.add(id);
+    return true;
+  },
+  toggle(code, down) {
+    uIOhook.keyToggle(code, down ? "down" : "up");
+  },
+  on() {
+    if (this.hook) return true;
+    if (!this.works()) return false;
+    hotkeys.tidy();
+    const codes = [...hotkeys.pressed].filter((k) => k.startsWith("key:")).map((k) => Number(k.slice(4)));
+    this.hook = this.api.set(13, this.proc, this.api.mod, 0);
+    if (!this.hook) {
+      this.failed = true;
+      console.warn("[Chat translation] keys cannot be held back: refused by Windows");
+      return false;
+    }
+    this.held = new Set(codes.map(this.id));
+    // Let go for the game and for Windows: Shift would change Ctrl+V.
+    for (const c of codes) {
+      this.toggle(c, false);
+      hotkeys.pressed.delete("key:" + c);
+    }
+    // Never for long, whatever happens.
+    this.timer = setTimeout(() => this.off(), 6e3);
+    return true;
+  },
+  off() {
+    if (!this.hook) return;
+    clearTimeout(this.timer);
+    // Into an open bar they would be written.
+    if (gameWindow.inFront() && overlayMode === "none" && !chatIta.bar) {
+      for (const c of this.again()) if (this.held.has(this.id(c))) {
+        this.toggle(c, true);
+        hotkeys.pressed.add("key:" + c);
+        hotkeys.downAt.set("key:" + c, Date.now());
+      }
+    }
+    this.api.off(this.hook);
+    this.hook = null;
+    this.held.clear();
+  }
+};
 class ChatIta {
   /** { dir, name } of the mod, or null. */
   mod = null;
@@ -5652,6 +5879,12 @@ class ChatIta {
   tabSeen = false;
   /** Lines on their way into the chat, the oldest first: { it, en, tab, at, slow }. */
   outbox = [];
+  /** The bar for writing: since when it is open, since when it is closed, whose it was; last Enter and last other key of the player. */
+  barOnAt = 0;
+  barOffAt = 0;
+  mineWas = false;
+  enterAt = 0;
+  typedAt = 0;
   /** The bar was left open by the Italian line: nothing the player types is in it. */
   mine = false;
   strayAt = 0;
@@ -5736,7 +5969,7 @@ class ChatIta {
   runtime() {
     if (!this.mod) return null;
     const now = Date.now(), s = settings.get(), shown = this.open || now - this.closedAt < CHAT_AFTER_MS;
-    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
+    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en, why: this.outbox[0].en ? this.blocked(this.outbox[0]) : "" } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
   }
   start() {
     if (this.timer) return;
@@ -5877,7 +6110,15 @@ class ChatIta {
       this.barAt = Date.now();
       // Opened by the player: what is in it belongs to them.
       const back = this.outbox.some((j) => !j.left && Date.now() - j.at < 1e3);
-      if (!this.bar || !was) this.mine = this.bar && (this.pasting || back);
+      const at = this.barAt;
+      if (was && !this.bar) {
+        this.mineWas = this.mine;
+        this.barOffAt = at;
+      }
+      // Gone from sight for a moment without an Enter: still the same one.
+      const same = this.bar && !was && at - this.barOffAt < 1500 && this.enterAt < this.barOffAt - 300;
+      if (this.bar && !was && !same) this.barOnAt = at;
+      if (!this.bar || !was) this.mine = this.bar && (this.pasting || back || same && this.mineWas);
       // Better than counting how often Enter was pressed.
       if (overlayMode === "none") hotkeys.chatOpen = this.bar;
       if (this.bar && !was && !this.pasting && !back && this.ready && settings.get().general.chatAuto !== false && overlayMode === "none" && gameWindow.state.foreground && settings.get().overlay.enabled && settings.get().overlay.showChatIta !== false) setOverlayMode("write");
@@ -6271,15 +6512,29 @@ class ChatIta {
       syncOverlay();
     }
   }
-  /** Nobody else is at the keys: the game is in front, no panel, no key held, and the bar is not one the player writes in. */
+  /** What keeps a line from being sent, "" when nothing does: the game is in front, no panel, no key held, and the bar is not one the player has written in. */
+  blocked(job) {
+    if (!gameWindow.inFront()) return "Torna nel gioco e lo invio.";
+    if (overlayMode !== "none") return "Chiudi il pannello e lo invio.";
+    if (gamePage.open()) return "Chiudi la pagina di Tab e lo invio.";
+    if (this.pasting || shield.timer) return "Lo invio adesso.";
+    hotkeys.tidy();
+    // Walking on is fine: the keys are held back while the line goes in.
+    const held = !keyGuard.works() && [...hotkeys.pressed].find((k) => k.startsWith("key:"));
+    if (held) return "Lascia un attimo il tasto " + keyLabel("key", Number(held.slice(4))) + " e lo invio.";
+    // Opened by the player: theirs while they write in it, free again when nothing was written for a while.
+    if (this.bar && !this.mine && (this.typedAt >= this.barOnAt || Date.now() - this.barOnAt < 5e3)) return "La chat è aperta: chiudila o invia il tuo testo, poi parte questo.";
+    return this.barAt >= job.at ? "" : "Aspetto di vedere la chat.";
+  }
   free(job) {
-    return !this.pasting && !shield.timer && overlayMode === "none" && this.barAt >= job.at && (!this.bar || this.mine) && this.noKeys();
+    return !this.blocked(job);
   }
   /** The English is not there yet: closes the chat of the game, so the player can move. */
   async letGo(job) {
     if (!await this.until(() => job.over || this.free(job), 5e3) || job.over) return;
     if (!this.bar && !await this.until(() => job.over || this.bar, 250) || job.over || !this.free(job) || !this.bar) return;
     this.pasting = true;
+    keyGuard.on();
     try {
       // Empty, so that this Enter sends nothing.
       this.tap(UiohookKey.A, [UiohookKey.Ctrl]);
@@ -6290,6 +6545,7 @@ class ChatIta {
       this.tap(UiohookKey.Enter);
       await this.until(() => !this.bar, 900);
     } finally {
+      keyGuard.off();
       this.pasting = false;
     }
   }
@@ -6300,6 +6556,10 @@ class ChatIta {
   }
   /** A key of the player while the client writes into the bar: it is in the text now. */
   stray(e) {
+    if (!this.pasting) {
+      if (e.keycode === UiohookKey.Enter) this.enterAt = Date.now();
+      else if (this.bar) this.typedAt = Date.now();
+    }
     if (!this.pasting || [UiohookKey.Enter, UiohookKey.Tab, UiohookKey.Backspace, UiohookKey.Ctrl].includes(e.keycode) || e.ctrlKey && (e.keycode === UiohookKey.A || e.keycode === UiohookKey.V)) return;
     this.strayAt = Date.now();
   }
@@ -6314,6 +6574,7 @@ class ChatIta {
     return false;
   }
   noKeys() {
+    hotkeys.tidy();
     return gameWindow.inFront() && ![...hotkeys.pressed].some((k) => k.startsWith("key:"));
   }
   /** The game is in front: waits until its bar for writing is seen to be active, opens the chat when it is closed. Returns what is in the way. */
@@ -6335,14 +6596,22 @@ class ChatIta {
   async paste(job) {
     let since = 0;
     // Not in the middle of a step: a short moment without any key.
+    let said = null;
     const quiet = () => {
-      if (!this.free(job)) since = 0;
+      const why = this.blocked(job);
+      if (why) since = 0;
       else since ||= Date.now();
+      if (why !== said && job.slow) {
+        if (why && Date.now() - job.at > 5e3) console.log("[Chat translation] waiting:", why);
+        said = why;
+        syncOverlay();
+      }
       return since && Date.now() - since >= 80;
     };
     if (!await this.until(() => quiet() || !this.outbox.includes(job), CHAT_SEND_MS)) return "no moment without keys";
     if (!this.outbox.includes(job)) return "";
     this.pasting = true;
+    keyGuard.on();
     try {
       const why = await this.barReady(job.at);
       if (why) return why;
@@ -6366,11 +6635,23 @@ class ChatIta {
       hotkeys.chatOpen = true;
       this.mine = false;
       if (settings.get().general.chatSend === false) return "";
-      if (!gameWindow.inFront() || !this.bar || overlayMode !== "none") return "something came in between";
-      this.tap(UiohookKey.Enter);
-      await this.until(() => !this.bar, 700);
-      return "";
+      for (let i = 0; i < 2; i++) {
+        const seen = await this.until(() => this.bar, 700);
+        if (!gameWindow.inFront()) return "the game is not in front";
+        if (overlayMode !== "none") return "a panel was opened";
+        this.tap(UiohookKey.Enter);
+        if (seen) {
+          await this.until(() => !this.bar, 700);
+          return "";
+        }
+        // The bar was not seen. Was it there, the line is sent now. Was it closed, it is open and empty now: once more.
+        if (!await this.until(() => this.bar, 700)) return "";
+        this.tap(UiohookKey.V, [UiohookKey.Ctrl]);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return "the chat closed again";
     } finally {
+      keyGuard.off();
       this.pasting = false;
     }
   }
@@ -6526,6 +6807,21 @@ function registerIpc() {
   electron.ipcMain.handle("mods:map-image", async (e, name) => {
     if (!denMap(e) || !mods.map || typeof name !== "string" || !/^(overview|\d{1,3}_\d{1,3})$/.test(name)) return null;
     return fs.promises.readFile(path.join(mods.map.dir, name + ".webp")).catch(() => null);
+  });
+  const modMenu = (name, f) => electron.ipcMain.handle(name, (e, ...a) => {
+    if (!ownPage(e)) throw new Error("not from here");
+    return f(...a);
+  });
+  modMenu("mods:list", () => mods.view());
+  modMenu("mods:set", (id, on) => mods.turn(String(id), on === true));
+  modMenu("mods:restart", (id) => mods.renew(id === null ? null : String(id)));
+  modMenu("mods:restart-client", () => {
+    mods.again(true);
+    return mods.view();
+  });
+  modMenu("mods:folder", () => {
+    setOverlayMode("none");
+    mods.open();
   });
   // For scripts of mods: the points of the live map of the server the user plays on. null = none to show.
   electron.ipcMain.handle("mods:points", async () => {

@@ -5035,7 +5035,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             modelValue: unref(st).s.overlay.showMinimap,
             "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => unref(st).s.overlay.showMinimap = $event),
             label: "Minimap",
-            hint: `${unref(live).self.server?.den ? "Your position, heading and clan mates" : "Your position and heading"}. Toggle with ${unref(st).s.hotkeys.toggleMinimap?.label ?? "no key set"}. Full map: ${unref(st).s.hotkeys.toggleMap?.label ?? "no key set"}${unref(live).self.server?.den ? `, quick actions: ${unref(st).s.hotkeys.quickActions?.label ?? "no key set"}` : ""}.`
+            hint: `${unref(live).self.server?.den ? "Your position, heading and clan mates" : "Your position and heading"}. ${unref(st).s.hotkeys.toggleMinimap ? `Toggle with ${unref(st).s.hotkeys.toggleMinimap.label}. ` : ""}Full map: ${unref(st).s.hotkeys.toggleMap?.label ?? "no key set"}${unref(live).self.server?.den ? `, quick actions: ${unref(st).s.hotkeys.quickActions?.label ?? "no key set"}` : ""}.`
           }, null, 8, ["modelValue", "hint"]),
           unref(live).self.server?.den ? (openBlock(), createBlock(_sfc_main$h, {
             key: "overlay.showVoice",
@@ -5519,6 +5519,12 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
             label: "Decline request",
             hint: "Declines the newest pending teleport or friend request."
           }, null, 8, ["modelValue"])) : createCommentVNode("", true),
+          createVNode(KeyBindingInput, {
+            modelValue: unref(st).s.hotkeys.mods,
+            "onUpdate:modelValue": ($event) => unref(st).s.hotkeys.mods = $event,
+            label: "Mods",
+            hint: "Your installed mods: turn them on and off or restart them. Does nothing while the mods folder is empty."
+          }, null, 8, ["modelValue", "onUpdate:modelValue"]),
           createVNode(KeyBindingInput, {
             modelValue: unref(st).s.hotkeys.toggleOverlay,
             "onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => unref(st).s.hotkeys.toggleOverlay = $event),

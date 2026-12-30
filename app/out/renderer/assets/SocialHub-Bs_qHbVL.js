@@ -8082,6 +8082,7 @@ const DEFAULT_SETTINGS = {
     rainAuto: false,
     shareGroupStats: true,
     autoPrime: false,
+    modsOff: [],
     questAutoClaim: false,
     autoFreeze: false,
     autoFreezeMax: null
@@ -8158,7 +8159,8 @@ const DEFAULT_SETTINGS = {
   },
   hotkeys: {
     toggleOverlay: { type: "key", code: 3655, label: "Home" },
-    toggleMinimap: { type: "key", code: 67, label: "F9" },
+    toggleMinimap: null,
+    mods: { type: "key", code: 67, label: "F9" },
     toggleMap: { type: "key", code: 50, label: "M" },
     quickActions: { type: "key", code: 66, label: "F8" },
     inventory: { type: "key", code: 65, label: "F7" },

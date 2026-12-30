@@ -139,7 +139,7 @@ const api = {
     onGate: (cb) => on("update:gate", cb)
   }
 };
-api.mods = { points: () => electron.ipcRenderer.invoke("mods:points") };
+api.mods = { points: () => electron.ipcRenderer.invoke("mods:points"), list: () => electron.ipcRenderer.invoke("mods:list"), set: (id, on) => electron.ipcRenderer.invoke("mods:set", id, on), restart: (id) => electron.ipcRenderer.invoke("mods:restart", id), restartClient: () => electron.ipcRenderer.invoke("mods:restart-client"), folder: () => electron.ipcRenderer.invoke("mods:folder") };
 /** The own map of the user (see mods), now and whenever it changes. */
 api.mods.onMap = (cb) => {
   let told = false;

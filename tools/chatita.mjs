@@ -46,7 +46,7 @@ const ChatItaNote = /* @__PURE__ */ defineComponent({
   props: { chat: Object },
   setup(props) {
     return () => {
-      const c = props.chat, w = c.waiting, text = c.copied || c.failed || w?.text, say = c.copied ? "Copiato. Ora nel gioco: Invio, Ctrl+V, Invio" : c.failed ? "Non tradotto e non inviato. " + (c.key ? "Premi " + c.key + " per riprovare, il testo è ancora lì." : "") : w?.done ? "Pronto: lo invio appena lasci i tasti un attimo." : "Traduco, poi lo invio da solo.";
+      const c = props.chat, w = c.waiting, text = c.copied || c.failed || w?.text, say = c.copied ? "Copiato. Ora nel gioco: Invio, Ctrl+V, Invio" : c.failed ? "Non tradotto e non inviato. " + (c.key ? "Premi " + c.key + " per riprovare, il testo è ancora lì." : "") : w?.done ? "Pronto. " + (w.why || "Lo invio adesso.") : "Traduco, poi lo invio da solo.";
       return createVNode("div", { "data-chatnote": "", class: "text-white", style: { ...chatItaAbove(), padding: "9px 12px", background: "rgba(13,10,22,0.94)", border: "1px solid var(--accent-border, rgba(139,92,246,0.4))", fontSize: "14px", lineHeight: 1.35 } }, !text ? "Traduzione ferma: " + c.error : [createVNode("b", { style: { display: "block", overflowWrap: "anywhere" } }, text), say]);
     };
   }

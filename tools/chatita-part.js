@@ -134,6 +134,93 @@ function chatRows(words) {
   return out.map(({ name, text }) => ({ name, text: text.slice(0, CHAT_MAX) }));
 }
 /** The chat of the game in Italian, and back: only with a mod, mods/<name>/translate/. Either it brings the translator (translate.json, model.gguf, engine/) and nothing leaves this PC, or its translate.json says "mode": "online" and free AI services are asked. */
+/** The player's keys wait while a line goes into the bar of the game: with W held down the bar would be full of "w". Only those few moments; keys of the client itself pass, a release always passes, and what is still held for walking is pressed again afterwards. */
+const keyGuard = {
+  hook: null,
+  proc: null,
+  failed: false,
+  timer: null,
+  /** Really held keys, as "<scan code>" or "e<scan code>" for the extended ones. */
+  held: /* @__PURE__ */ new Set(),
+  api: null,
+  /** Codes of a key by its name above, and the keys that are pressed again: walking, running, crouching. */
+  id: (code) => (code > 255 ? "e" : "") + (code & 255),
+  again: () => ["W", "A", "S", "D", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "Shift", "ShiftRight", "Ctrl", "CtrlRight"].map((k) => UiohookKey[k]),
+  works() {
+    // Never on the keyboard of who runs the tests.
+    if (this.failed || process.env.CRACKED_HEADLESS || process.platform !== "win32") return false;
+    if (this.api) return true;
+    try {
+      const koffi = require("koffi"), user32 = koffi.load("user32.dll"), kernel32 = koffi.load("kernel32.dll");
+      const proto = koffi.proto("intptr __stdcall KeyGuardProc(int code, uintptr w, void* l)");
+      koffi.struct("KeyGuardEvent", { vk: "uint32", scan: "uint32", flags: "uint32", time: "uint32", extra: "uintptr" });
+      this.api = {
+        set: user32.func("void* __stdcall SetWindowsHookExW(int id, KeyGuardProc* f, void* mod, uint32 thread)"),
+        next: user32.func("intptr __stdcall CallNextHookEx(void* hook, int code, uintptr w, void* l)"),
+        off: user32.func("bool __stdcall UnhookWindowsHookEx(void* hook)"),
+        mod: kernel32.func("void* __stdcall GetModuleHandleW(const char16_t* name)")(null),
+        read: (l) => koffi.decode(l, "KeyGuardEvent")
+      };
+      this.proc = koffi.register((code, w, l) => code === 0 && this.event(Number(w), this.api.read(l)) ? 1 : this.api.next(null, code, w, l), koffi.pointer(proto));
+      return true;
+    } catch (e) {
+      this.failed = true;
+      console.warn("[Chat translation] keys cannot be held back:", e.message);
+      return false;
+    }
+  },
+  /** True: this key does not get through. */
+  event(w, e) {
+    // Pressed by a program, this one for example.
+    if (e.flags & 16) return false;
+    const id = (e.flags & 1 ? "e" : "") + (e.scan & 255);
+    if (w === 257 || w === 261) {
+      this.held.delete(id);
+      return false;
+    }
+    this.held.add(id);
+    return true;
+  },
+  toggle(code, down) {
+    uIOhook.keyToggle(code, down ? "down" : "up");
+  },
+  on() {
+    if (this.hook) return true;
+    if (!this.works()) return false;
+    hotkeys.tidy();
+    const codes = [...hotkeys.pressed].filter((k) => k.startsWith("key:")).map((k) => Number(k.slice(4)));
+    this.hook = this.api.set(13, this.proc, this.api.mod, 0);
+    if (!this.hook) {
+      this.failed = true;
+      console.warn("[Chat translation] keys cannot be held back: refused by Windows");
+      return false;
+    }
+    this.held = new Set(codes.map(this.id));
+    // Let go for the game and for Windows: Shift would change Ctrl+V.
+    for (const c of codes) {
+      this.toggle(c, false);
+      hotkeys.pressed.delete("key:" + c);
+    }
+    // Never for long, whatever happens.
+    this.timer = setTimeout(() => this.off(), 6e3);
+    return true;
+  },
+  off() {
+    if (!this.hook) return;
+    clearTimeout(this.timer);
+    // Into an open bar they would be written.
+    if (gameWindow.inFront() && overlayMode === "none" && !chatIta.bar) {
+      for (const c of this.again()) if (this.held.has(this.id(c))) {
+        this.toggle(c, true);
+        hotkeys.pressed.add("key:" + c);
+        hotkeys.downAt.set("key:" + c, Date.now());
+      }
+    }
+    this.api.off(this.hook);
+    this.hook = null;
+    this.held.clear();
+  }
+};
 class ChatIta {
   /** { dir, name } of the mod, or null. */
   mod = null;
@@ -166,6 +253,12 @@ class ChatIta {
   tabSeen = false;
   /** Lines on their way into the chat, the oldest first: { it, en, tab, at, slow }. */
   outbox = [];
+  /** The bar for writing: since when it is open, since when it is closed, whose it was; last Enter and last other key of the player. */
+  barOnAt = 0;
+  barOffAt = 0;
+  mineWas = false;
+  enterAt = 0;
+  typedAt = 0;
   /** The bar was left open by the Italian line: nothing the player types is in it. */
   mine = false;
   strayAt = 0;
@@ -250,7 +343,7 @@ class ChatIta {
   runtime() {
     if (!this.mod) return null;
     const now = Date.now(), s = settings.get(), shown = this.open || now - this.closedAt < CHAT_AFTER_MS;
-    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
+    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en, why: this.outbox[0].en ? this.blocked(this.outbox[0]) : "" } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
   }
   start() {
     if (this.timer) return;
@@ -391,7 +484,15 @@ class ChatIta {
       this.barAt = Date.now();
       // Opened by the player: what is in it belongs to them.
       const back = this.outbox.some((j) => !j.left && Date.now() - j.at < 1e3);
-      if (!this.bar || !was) this.mine = this.bar && (this.pasting || back);
+      const at = this.barAt;
+      if (was && !this.bar) {
+        this.mineWas = this.mine;
+        this.barOffAt = at;
+      }
+      // Gone from sight for a moment without an Enter: still the same one.
+      const same = this.bar && !was && at - this.barOffAt < 1500 && this.enterAt < this.barOffAt - 300;
+      if (this.bar && !was && !same) this.barOnAt = at;
+      if (!this.bar || !was) this.mine = this.bar && (this.pasting || back || same && this.mineWas);
       // Better than counting how often Enter was pressed.
       if (overlayMode === "none") hotkeys.chatOpen = this.bar;
       if (this.bar && !was && !this.pasting && !back && this.ready && settings.get().general.chatAuto !== false && overlayMode === "none" && gameWindow.state.foreground && settings.get().overlay.enabled && settings.get().overlay.showChatIta !== false) setOverlayMode("write");
@@ -785,15 +886,29 @@ class ChatIta {
       syncOverlay();
     }
   }
-  /** Nobody else is at the keys: the game is in front, no panel, no key held, and the bar is not one the player writes in. */
+  /** What keeps a line from being sent, "" when nothing does: the game is in front, no panel, no key held, and the bar is not one the player has written in. */
+  blocked(job) {
+    if (!gameWindow.inFront()) return "Torna nel gioco e lo invio.";
+    if (overlayMode !== "none") return "Chiudi il pannello e lo invio.";
+    if (gamePage.open()) return "Chiudi la pagina di Tab e lo invio.";
+    if (this.pasting || shield.timer) return "Lo invio adesso.";
+    hotkeys.tidy();
+    // Walking on is fine: the keys are held back while the line goes in.
+    const held = !keyGuard.works() && [...hotkeys.pressed].find((k) => k.startsWith("key:"));
+    if (held) return "Lascia un attimo il tasto " + keyLabel("key", Number(held.slice(4))) + " e lo invio.";
+    // Opened by the player: theirs while they write in it, free again when nothing was written for a while.
+    if (this.bar && !this.mine && (this.typedAt >= this.barOnAt || Date.now() - this.barOnAt < 5e3)) return "La chat è aperta: chiudila o invia il tuo testo, poi parte questo.";
+    return this.barAt >= job.at ? "" : "Aspetto di vedere la chat.";
+  }
   free(job) {
-    return !this.pasting && !shield.timer && overlayMode === "none" && this.barAt >= job.at && (!this.bar || this.mine) && this.noKeys();
+    return !this.blocked(job);
   }
   /** The English is not there yet: closes the chat of the game, so the player can move. */
   async letGo(job) {
     if (!await this.until(() => job.over || this.free(job), 5e3) || job.over) return;
     if (!this.bar && !await this.until(() => job.over || this.bar, 250) || job.over || !this.free(job) || !this.bar) return;
     this.pasting = true;
+    keyGuard.on();
     try {
       // Empty, so that this Enter sends nothing.
       this.tap(UiohookKey.A, [UiohookKey.Ctrl]);
@@ -804,6 +919,7 @@ class ChatIta {
       this.tap(UiohookKey.Enter);
       await this.until(() => !this.bar, 900);
     } finally {
+      keyGuard.off();
       this.pasting = false;
     }
   }
@@ -814,6 +930,10 @@ class ChatIta {
   }
   /** A key of the player while the client writes into the bar: it is in the text now. */
   stray(e) {
+    if (!this.pasting) {
+      if (e.keycode === UiohookKey.Enter) this.enterAt = Date.now();
+      else if (this.bar) this.typedAt = Date.now();
+    }
     if (!this.pasting || [UiohookKey.Enter, UiohookKey.Tab, UiohookKey.Backspace, UiohookKey.Ctrl].includes(e.keycode) || e.ctrlKey && (e.keycode === UiohookKey.A || e.keycode === UiohookKey.V)) return;
     this.strayAt = Date.now();
   }
@@ -828,6 +948,7 @@ class ChatIta {
     return false;
   }
   noKeys() {
+    hotkeys.tidy();
     return gameWindow.inFront() && ![...hotkeys.pressed].some((k) => k.startsWith("key:"));
   }
   /** The game is in front: waits until its bar for writing is seen to be active, opens the chat when it is closed. Returns what is in the way. */
@@ -849,14 +970,22 @@ class ChatIta {
   async paste(job) {
     let since = 0;
     // Not in the middle of a step: a short moment without any key.
+    let said = null;
     const quiet = () => {
-      if (!this.free(job)) since = 0;
+      const why = this.blocked(job);
+      if (why) since = 0;
       else since ||= Date.now();
+      if (why !== said && job.slow) {
+        if (why && Date.now() - job.at > 5e3) console.log("[Chat translation] waiting:", why);
+        said = why;
+        syncOverlay();
+      }
       return since && Date.now() - since >= 80;
     };
     if (!await this.until(() => quiet() || !this.outbox.includes(job), CHAT_SEND_MS)) return "no moment without keys";
     if (!this.outbox.includes(job)) return "";
     this.pasting = true;
+    keyGuard.on();
     try {
       const why = await this.barReady(job.at);
       if (why) return why;
@@ -880,11 +1009,23 @@ class ChatIta {
       hotkeys.chatOpen = true;
       this.mine = false;
       if (settings.get().general.chatSend === false) return "";
-      if (!gameWindow.inFront() || !this.bar || overlayMode !== "none") return "something came in between";
-      this.tap(UiohookKey.Enter);
-      await this.until(() => !this.bar, 700);
-      return "";
+      for (let i = 0; i < 2; i++) {
+        const seen = await this.until(() => this.bar, 700);
+        if (!gameWindow.inFront()) return "the game is not in front";
+        if (overlayMode !== "none") return "a panel was opened";
+        this.tap(UiohookKey.Enter);
+        if (seen) {
+          await this.until(() => !this.bar, 700);
+          return "";
+        }
+        // The bar was not seen. Was it there, the line is sent now. Was it closed, it is open and empty now: once more.
+        if (!await this.until(() => this.bar, 700)) return "";
+        this.tap(UiohookKey.V, [UiohookKey.Ctrl]);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return "the chat closed again";
     } finally {
+      keyGuard.off();
       this.pasting = false;
     }
   }
