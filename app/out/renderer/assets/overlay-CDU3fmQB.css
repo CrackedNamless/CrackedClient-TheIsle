@@ -279,3 +279,11 @@
 .la-state.bad i { background: #f87171; }
 .la-note { margin: 0 20px 12px; padding: 9px 12px; background: rgba(167,139,250,.16); font-size: 13.5px; }
 .la-note.bad { background: #3a1622; color: #ffc9cf; }
+
+/* Small widgets in game: icons, figures and words share one middle line. The boxes of the texts are cut to the height of a capital letter, so the empty room inside the fonts no longer moves them. */
+.stat[data-v-58e29727] { align-items: center; gap: 0.4rem; }
+.stat[data-v-58e29727] > svg { margin-block: -4px; }
+.num[data-v-58e29727], .lbl[data-v-58e29727] { position: static; text-box: trim-both cap alphabetic; }
+.vital[data-v-62e6999c] > span, .cc-even > :is(b, span), .group-mate [style*="align-items: center"] > span { text-box: trim-both cap alphabetic; }
+/* The small words are drawn on whole pixels, rounded up: half a pixel brings them back to the line. */
+.lbl[data-v-58e29727], .vital[data-v-62e6999c] > svg + span { position: relative; top: 0.4px; }

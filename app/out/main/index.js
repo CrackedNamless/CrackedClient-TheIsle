@@ -3454,8 +3454,11 @@ class Hotkeys extends node_events.EventEmitter {
     const s = settings.get();
     const now = Date.now();
     const wasTyping = this.isTyping(now);
-    this.track(e, now);
-    const suppressed = e.type === "key" && isTypingKey(e.code) && (wasTyping || this.chatOpen || this.typingFocus);
+    // The page of F1 has the keyboard. What is typed there is not the chat of the game either.
+    const onSite = overlayMode === "crates" && e.type === "key";
+    if (onSite) this.resetChat();
+    else this.track(e, now);
+    const suppressed = onSite && !/^F\d+$/.test(keyLabel("key", e.code)) && !this.matches(s.hotkeys.crates, e) || e.type === "key" && isTypingKey(e.code) && (wasTyping || this.chatOpen || this.typingFocus);
     if (this.matches(s.voice.pttKey, e) && (!e.down || !suppressed)) this.emit("ptt", e.down);
     if (e.down && e.type === "key" && e.code === UiohookKey.Tab && !this.chatOpen && !this.typingFocus && overlayMode === "none" && gameWindow.state.foreground && ![UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta].some((c) => this.pressed.has("key:" + c))) gamePage.key();
     if (!e.down || suppressed) return;

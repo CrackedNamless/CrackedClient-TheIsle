@@ -6332,7 +6332,7 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
 const _hoisted_1$1 = { class: "page narrow flex h-full flex-col animate-fade-in" };
 const _hoisted_2$1 = { class: "mb-4" };
 const _hoisted_3$1 = { class: "mt-1 text-xs text-white/40" };
-const _hoisted_4$1 = { class: "panel relative min-h-0 flex-1" };
+const _hoisted_4$1 = { class: "min-h-0 flex-1" };
 const _sfc_main$1 = /* @__PURE__ */ defineComponent({
   __name: "SocialView",
   setup(__props) {
@@ -6345,7 +6345,6 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
           createBaseVNode("p", _hoisted_3$1, "Your dinoden.gg friends, private messages and the clan chat. In game: " + toDisplayString(unref(st).s.hotkeys.social?.label ?? "no key set") + ".", 1)
         ]),
         createBaseVNode("div", _hoisted_4$1, [
-          _cache[2] || (_cache[2] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           createVNode(SocialHub)
         ])
       ]);

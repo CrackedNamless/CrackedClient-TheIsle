@@ -15,25 +15,25 @@ try { await el.app.whenReady(); await w(4000); if (!process.env.CRACKED_HEADLESS
   live.self = { ...live.self, online: true, serverName: "The Dino Den EU#3", dinoClass: "BP_Tyrannosaurus_C", health: 1, stamina: 1, position: { x: 0, y: 0, z: 0 } }; sendAll("live:self", selfPayload()); setOverlayMode("social"); await w(1500);
   const js = (c) => overlayWin.webContents.executeJavaScript(c);
   // What is on the screen from top to bottom: group titles in brackets.
-  const seen = () => js("[...document.querySelectorAll('.friend')].length ? [...document.querySelector('.friend').parentElement.children].filter(e=>e.matches('.friend,.eyebrow')).map(e=>e.matches('.friend')?e.innerText.trim().split(/\\\\s/)[0]:'['+e.textContent.trim()+']').join(' ') : 'none'");
+  const seen = () => js("[...document.querySelectorAll('.friend')].length ? [...document.querySelector('.friend').parentElement.children].filter(e=>e.matches('.friend,.qm-head')).map(e=>e.matches('.friend')?e.querySelector('.fr-name').innerText.trim().split(/\\\\s/)[0]:'['+e.firstChild.textContent.trim()+']').join(' ') : 'none'");
   const star = (n) => js("[...document.querySelectorAll('.friend')].find(e=>e.innerText.includes(" + JSON.stringify(n) + ")).querySelector('button[title*=favourites]').click()"), is = async (want, m) => { await w(500); const s = await seen(); ok(s === want, m + ": " + s + (s === want ? "" : "   expected " + want)); };
   const push = async () => { sendAll("social:event", { type: "friend:changed", reason: "friend:removed" }); await w(400); };
   const saved = () => JSON.parse(require("fs").readFileSync(FILE$1(), "utf8")).general.favFriends.join();
   if (!again) {
     await is("[In game] Anna Elio [On the website] Bruno [Offline] Carla Dario", "no favourites");
-    await star("Dario"); await is("[★ Favourites] Dario [In game] Anna Elio [On the website] Bruno [Offline] Carla", "an offline favourite is on top");
-    await star("Bruno"); await star("Elio"); await is("[★ Favourites] Elio Bruno Dario [In game] Anna [Offline] Carla", "in game, online, offline");
+    await star("Dario"); await is("[Favourites] Dario [In game] Anna Elio [On the website] Bruno [Offline] Carla", "an offline favourite is on top");
+    await star("Bruno"); await star("Elio"); await is("[Favourites] Elio Bruno Dario [In game] Anna [Offline] Carla", "in game, online, offline");
     ok(await js("getComputedStyle([...document.querySelectorAll('.friend')].find(e=>e.innerText.includes('Dario'))).opacity") === "1", "an offline favourite is not dimmed");
     ok(await js("[...document.querySelectorAll('.friend')].every(e=>e.scrollWidth<=e.clientWidth+1)"), "nothing sticks out of a row");
     const r = await js("(()=>{let e=document.querySelector('.friend').parentElement;for(let i=0;i<4;i++)e=e.parentElement;const r=e.getBoundingClientRect();return {x:Math.max(0,Math.round(r.x)),y:Math.max(0,Math.round(r.y)),width:Math.round(r.width),height:Math.round(r.height)}})()"); require("fs").writeFileSync(${JSON.stringify(path.resolve("shots/fav-friends.png"))}, (await overlayWin.webContents.capturePage(r)).toPNG());
-    list = list.map((f) => f.id === "4" ? F("4", "Dario", "in_game") : f.id === "5" ? F("5", "Elio", "offline") : f); await push(); await is("[★ Favourites] Dario Bruno Elio [In game] Anna [Offline] Carla", "still on top when their status changes");
-    await star("Bruno"); await is("[★ Favourites] Dario Elio [In game] Anna [On the website] Bruno [Offline] Carla", "star off: back in its group");
-    settings.patch("overlay", { minimapSize: 240 }); await w(300); await is("[★ Favourites] Dario Elio [In game] Anna [On the website] Bruno [Offline] Carla", "other settings change: favourites stay");
+    list = list.map((f) => f.id === "4" ? F("4", "Dario", "in_game") : f.id === "5" ? F("5", "Elio", "offline") : f); await push(); await is("[Favourites] Dario Bruno Elio [In game] Anna [Offline] Carla", "still on top when their status changes");
+    await star("Bruno"); await is("[Favourites] Dario Elio [In game] Anna [On the website] Bruno [Offline] Carla", "star off: back in its group");
+    settings.patch("overlay", { minimapSize: 240 }); await w(300); await is("[Favourites] Dario Elio [In game] Anna [On the website] Bruno [Offline] Carla", "other settings change: favourites stay");
     ok(saved() === "5,4" || saved() === "4,5", "saved: " + saved());
   } else {
-    await is("[★ Favourites] Elio Dario [In game] Anna [On the website] Bruno [Offline] Carla", "after a restart");
+    await is("[Favourites] Elio Dario [In game] Anna [On the website] Bruno [Offline] Carla", "after a restart");
     const rm = "[...document.querySelectorAll('.friend')].find(e=>e.innerText.includes('Dario')).querySelector('button[title*=emove]:not([title*=favourites])')"; await js(rm + ".click()"); await w(200); await js("[...document.querySelectorAll('button[title=\\"Click again to remove\\"]')][0].click()"); await w(600);
-    await is("[★ Favourites] Elio [In game] Anna [On the website] Bruno [Offline] Carla", "friend removed"); await w(500); ok(saved() === "5", "and forgotten as a favourite: " + saved());
+    await is("[Favourites] Elio [In game] Anna [On the website] Bruno [Offline] Carla", "friend removed"); await w(500); ok(saved() === "5", "and forgotten as a favourite: " + saved());
   }
   say("page errors:", errs.length ? [...new Set(errs)].slice(0, 5).join(" / ") : "none"); say("done");
 } catch (e) { say("FAIL", e.stack); } settings.flush(); process.exit(0); })();`);

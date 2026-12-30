@@ -10935,6 +10935,27 @@ function emotesByCategory(unlocked) {
   return [...cats.entries()].map(([category, emotes]) => ({ category, emotes }));
 }
 const _hoisted_1$3 = { class: "flex h-full min-h-0 flex-col" };
+const frIcon = (i, size = 16, cls = "") => createVNode(i, { size, class: cls, "aria-hidden": "true" });
+const frPic = (u, status, small) => createBaseVNode("div", { key: "pic", class: "fr-pic" + (small ? " small" : ""), "data-letter": u?.avatar ? "" : (u?.username || "?").slice(0, 1).toUpperCase() }, [
+  u?.avatar ? createBaseVNode("img", { key: "img", src: u.avatar, alt: "" }) : null,
+  status ? createBaseVNode("i", { key: "dot", class: status }) : null
+]);
+const frName = (name, more) => createBaseVNode("div", { class: "fr-name" }, [createBaseVNode("span", { title: name }, name), more ? createBaseVNode("small", { key: "more" }, more) : null]);
+const frMoney = (i) => i.cost.toLocaleString(void 0, { useGrouping: "always" }) + (i.currency === "AMBERSHARDS" ? " AS" : " CC");
+/** The line to write in, with the emotes. */
+const frWrite = ({ input, text, open, groups, send, add, hint, max }) => createBaseVNode("div", { key: "write", class: "fr-write" }, [
+  open.value ? createBaseVNode("div", { key: "emotes", class: "fr-emotes" }, groups.flatMap((g) => [
+    createBaseVNode("h6", { key: "h" + g.category }, g.category),
+    createBaseVNode("div", { key: g.category }, g.emotes.map((x) => createBaseVNode("button", { key: x.name, type: "button", title: ":" + x.name + ":", onClick: () => add(x.name) }, x.emoji)))
+  ])) : null,
+  createBaseVNode("input", { key: "in", ref: input, class: "fr-in", value: text.value, placeholder: hint, "aria-label": hint, maxlength: max, onInput: (ev) => text.value = ev.target.value, onKeydown: (ev) => {
+    if (ev.key !== "Enter" || ev.isComposing) return;
+    ev.preventDefault();
+    void send();
+  } }),
+  createBaseVNode("button", { key: "smile", type: "button", class: "fr-ico", title: "Emotes", "aria-label": "Emotes", "aria-expanded": open.value, onClick: () => open.value = !open.value }, [frIcon(Smile, 17)]),
+  createBaseVNode("button", { key: "send", type: "button", class: "qm-go", title: "Send", "aria-label": "Send", disabled: !text.value.trim(), onClick: () => void send() }, [frIcon(Send, 16)])
+]);
 const _hoisted_2$3 = {
   key: 0,
   class: "flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-white/40"
@@ -11004,6 +11025,25 @@ const _sfc_main$3 = /* @__PURE__ */ defineComponent({
       text.value += (text.value && !text.value.endsWith(" ") ? " " : "") + `:${name}: `;
     }
     const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (!props.compact) {
+      const e = createBaseVNode;
+      return () => {
+        const c = state2.clan;
+        if (!c.info) return e("div", { key: "none", class: "fr-none" }, [frIcon(Shield, 30), e("span", null, "You are not in a clan. Join or create one on dinoden.gg to use the clan chat.")]);
+        return e("div", { key: "clan", class: "fr-talk", style: { paddingTop: "10px" } }, [
+          e("header", null, [e("span", { style: { color: c.info.color } }, "[" + c.info.tag + "] " + c.info.name), e("small", null, "Only members can read this")]),
+          e("div", { key: "log", ref: list, class: "fr-log" }, [
+            c.hasMore && props.interactive ? e("button", { key: "old", type: "button", class: "fr-old", onClick: () => loadClanChat2(items.value[0]?.id) }, "Show older messages") : null,
+            items.value.length ? null : e("div", { key: "empty", class: "qm-empty" }, "No messages yet."),
+            ...items.value.map((m) => e("div", { key: m.id, class: "fr-clan" }, [
+              e("time", null, time(m.createdAt)),
+              e("div", null, [e("b", { style: { color: c.info.color || "#4cc9e0" } }, m.user.username), e("span", { innerHTML: renderChatText(m.text) })])
+            ]))
+          ]),
+          props.interactive ? frWrite({ input, text, open: showEmotes, groups: emoteGroups.value, send, add: addEmote, hint: "Message your clan", max: 500 }) : null
+        ]);
+      };
+    }
     return (_ctx, _cache) => {
       return openBlock(), createElementBlock("div", _hoisted_1$3, [
         !unref(state2).clan.info ? (openBlock(), createElementBlock("div", _hoisted_2$3, [
@@ -11360,245 +11400,83 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
     }
     const teleportHint = (f) => teleportChecks(f).filter((c) => !c.ok).map((c) => c.label + (c.hint ? ` (${c.hint})` : "")).join(", ");
     const since = (iso) => iso ? new Date(iso).toLocaleDateString() : "";
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1$2, [
-        createBaseVNode("div", _hoisted_2$2, [
-          createBaseVNode("span", null, toDisplayString(unref(state2).friends.length) + " friends · " + toDisplayString(groups.value.inGame.length) + " in game", 1),
-          createBaseVNode("span", _hoisted_3$2, [
-            createBaseVNode("button", {
-              type: "button",
-              class: normalizeClass(["btn btn-ghost !px-1.5 !py-1", { "!border-white/20 !bg-white/10 text-white": showAdd.value }]),
-              title: "Add friend (search by name or Steam ID)",
-              onClick: openAdd
-            }, [
-              createVNode(unref(UserPlus), { class: "h-3.5 w-3.5" })
-            ], 2),
-            createBaseVNode("button", {
-              type: "button",
-              class: "btn btn-ghost !px-1.5 !py-1",
-              title: "Refresh",
-              onClick: _cache[0] || (_cache[0] = //@ts-ignore
-              (...args) => unref(loadFriends2) && unref(loadFriends2)(...args))
-            }, [
-              createVNode(unref(RefreshCw), { class: "h-3.5 w-3.5" })
-            ])
-          ])
+    const e = createBaseVNode;
+    const seenAgo = (iso) => {
+      const min = (Date.now() - new Date(iso).getTime()) / 6e4;
+      if (!iso || !Number.isFinite(min)) return "Offline";
+      if (min < 60) return "Last seen " + Math.max(1, Math.round(min)) + " min ago";
+      if (min < 1440) return "Last seen " + Math.round(min / 60) + " h ago";
+      const d = Math.round(min / 1440);
+      return d <= 30 ? "Last seen " + (d === 1 ? "yesterday" : d + " days ago") : "Last seen " + since(iso);
+    };
+    const TITLES = { favourites: "Favourites", inGame: "In game", online: "On the website", offline: "Offline" };
+    const friendRow = (f) => {
+      const info = state2.teleportInfo, playing = f.status === "in_game", tp = playing && info.enabled, missing = tp ? teleportChecks(f).filter((c) => !c.ok) : [], pay = confirmKey.value === "tp" + f.id, sure = confirmKey.value === "rm" + f.id;
+      const star = isFav(f) ? "Remove from favourites" : "Add to favourites";
+      return e("div", { key: f.id, class: "friend fr-row" + (f.status === "offline" && !isFav(f) ? " is-off" : "") }, [
+        e("button", { type: "button", class: "fr-star", title: star, "aria-label": star, "aria-pressed": isFav(f), onClick: () => setFav(f, !isFav(f)) }, [frIcon(FavStar, 16)]),
+        frPic(f, f.status),
+        e("div", { style: { minWidth: 0 } }, [
+          frName(f.username, "Level " + f.level),
+          e("div", { class: "fr-sub" }, playing ? [prettyDino(f.dinoClass), f.serverName].filter(Boolean).join(" · ") : f.status === "online" ? "Online on the website" : seenAgo(f.lastOnlineAt)),
+          missing.length ? e("div", { key: "need", class: "fr-need", title: teleportHint(f) }, "To teleport: " + missing.map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1)).join(", ")) : null
         ]),
-        showAdd.value ? (openBlock(), createElementBlock("div", _hoisted_4$2, [
-          createBaseVNode("div", _hoisted_5$2, [
-            searching.value ? (openBlock(), createBlock(unref(LoaderCircle), {
-              key: 0,
-              class: "h-3.5 w-3.5 shrink-0 animate-spin text-white/40"
-            })) : (openBlock(), createBlock(unref(Search), {
-              key: 1,
-              class: "h-3.5 w-3.5 shrink-0 text-white/30"
-            })),
-            withDirectives(createBaseVNode("input", {
-              ref_key: "searchInput",
-              ref: searchInput,
-              "onUpdate:modelValue": _cache[1] || (_cache[1] = ($event) => query.value = $event),
-              class: "field !py-1 text-sm",
-              placeholder: "Username or Steam ID 7656…",
-              autocomplete: "off",
-              spellcheck: "false",
-              onKeydown: [
-                withKeys(withModifiers(submitSearch, ["prevent"]), ["enter"]),
-                _cache[2] || (_cache[2] = withKeys(withModifiers(($event) => moveHighlight(1), ["prevent"]), ["down"])),
-                _cache[3] || (_cache[3] = withKeys(withModifiers(($event) => moveHighlight(-1), ["prevent"]), ["up"])),
-                withKeys(withModifiers(openAdd, ["prevent"]), ["esc"])
-              ]
-            }, null, 40, _hoisted_6$2), [
-              [vModelText, query.value]
-            ]),
-            query.value ? (openBlock(), createElementBlock("button", {
-              key: 2,
-              type: "button",
-              class: "btn btn-ghost !px-1.5 !py-1",
-              title: "Clear",
-              onClick: _cache[4] || (_cache[4] = ($event) => {
-                resetSearch();
-                searchInput.value?.focus();
-              })
-            }, [
-              createVNode(unref(X), { class: "h-3.5 w-3.5" })
-            ])) : createCommentVNode("", true)
-          ]),
-          results.value.length ? (openBlock(), createElementBlock("div", _hoisted_7$2, [
-            (openBlock(true), createElementBlock(Fragment, null, renderList(results.value, (u, i) => {
-              return openBlock(), createElementBlock("div", {
-                key: u.id,
-                class: normalizeClass(["result", { "result-hi": i === highlighted.value }]),
-                onMouseenter: ($event) => highlighted.value = i,
-                onClick: ($event) => addUser(u)
-              }, [
-                createBaseVNode("div", _hoisted_9$2, [
-                  u.avatar ? (openBlock(), createElementBlock("img", {
-                    key: 0,
-                    src: u.avatar,
-                    class: "h-full w-full object-cover",
-                    alt: ""
-                  }, null, 8, _hoisted_10$2)) : createCommentVNode("", true)
-                ]),
-                createBaseVNode("div", _hoisted_11$1, [
-                  createBaseVNode("div", _hoisted_12$1, [
-                    createTextVNode(toDisplayString(u.username) + " ", 1),
-                    createBaseVNode("span", _hoisted_13$1, "Lv " + toDisplayString(u.level), 1)
-                  ]),
-                  createBaseVNode("div", _hoisted_14$1, toDisplayString(u.steamId), 1)
-                ]),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: normalizeClass(["btn !px-2 !py-1 text-[11px]", { "btn-ghost": u.relation !== "none" && u.relation !== "pending_received", "!border-emerald-400/40 !bg-emerald-500/15 text-emerald-200": u.relation === "pending_received" }]),
-                  title: relationTitle(u),
-                  disabled: !!busy.value || u.relation === "friend" || u.relation === "pending_sent" || !u.allowFriendRequests && u.relation === "none",
-                  onClick: withModifiers(($event) => addUser(u), ["stop"])
-                }, [
-                  u.relation === "friend" || u.relation === "pending_received" ? (openBlock(), createBlock(unref(Check), {
-                    key: 0,
-                    class: "h-3 w-3"
-                  })) : u.relation === "pending_sent" ? (openBlock(), createBlock(unref(Clock), {
-                    key: 1,
-                    class: "h-3 w-3"
-                  })) : (openBlock(), createBlock(unref(UserPlus), {
-                    key: 2,
-                    class: "h-3 w-3"
-                  })),
-                  createTextVNode(" " + toDisplayString(relationLabel(u)), 1)
-                ], 10, _hoisted_15$1)
-              ], 42, _hoisted_8$2);
-            }), 128))
-          ])) : searched.value && !searching.value ? (openBlock(), createElementBlock("div", _hoisted_16$1, [
-            isSteamId(query.value.trim()) ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-              createTextVNode("No account with this Steam ID yet. Press Enter to try sending a request anyway.")
-            ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-              createTextVNode("No players found. Try the exact name or a Steam ID.")
-            ], 64))
-          ])) : query.value.trim().length < 2 ? (openBlock(), createElementBlock("div", _hoisted_17$1, "Type at least 2 characters. ↑↓ to pick, Enter to add.")) : createCommentVNode("", true)
-        ])) : createCommentVNode("", true),
-        createBaseVNode("div", _hoisted_18$1, [
-          unref(pendingRequests) ? (openBlock(), createElementBlock("div", _hoisted_19$1, [
-            _cache[5] || (_cache[5] = createBaseVNode("div", { class: "eyebrow mb-1 !text-amber-300/70" }, "Friend requests", -1)),
-            (openBlock(true), createElementBlock(Fragment, null, renderList(unref(state2).requests.received, (r) => {
-              return openBlock(), createElementBlock("div", {
-                key: r.id,
-                class: "flex items-center gap-2 py-1 text-sm"
-              }, [
-                requestUser(r)?.avatar ? (openBlock(), createElementBlock("img", {
-                  key: 0,
-                  src: requestUser(r).avatar,
-                  class: "h-6 w-6 object-cover",
-                  alt: ""
-                }, null, 8, _hoisted_20$1)) : createCommentVNode("", true),
-                createBaseVNode("span", _hoisted_21$1, toDisplayString(requestUser(r)?.username || "Unknown player"), 1),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "btn !px-2 !py-1 text-xs",
-                  disabled: !!busy.value,
-                  onClick: ($event) => accept(r.id)
-                }, [
-                  createVNode(unref(Check), { class: "h-3.5 w-3.5" })
-                ], 8, _hoisted_22$1),
-                createBaseVNode("button", {
-                  type: "button",
-                  class: "btn btn-ghost !px-2 !py-1 text-xs",
-                  disabled: !!busy.value,
-                  onClick: ($event) => decline(r.id)
-                }, [
-                  createVNode(unref(X), { class: "h-3.5 w-3.5" })
-                ], 8, _hoisted_23$1)
-              ]);
-            }), 128))
-          ])) : createCommentVNode("", true),
-          (openBlock(true), createElementBlock(Fragment, null, renderList(groups.value, (list, key) => {
-            return openBlock(), createElementBlock(Fragment, { key }, [
-              list.length ? (openBlock(), createElementBlock("div", _hoisted_24$1, toDisplayString(key === "favourites" ? "★ Favourites" : key === "inGame" ? "In game" : key === "online" ? "On the website" : "Offline"), 1)) : createCommentVNode("", true),
-              (openBlock(true), createElementBlock(Fragment, null, renderList(list, (f) => {
-                return openBlock(), createElementBlock("div", {
-                  key: f.id,
-                  class: normalizeClass(["friend", { "opacity-60": f.status === "offline" && !isFav(f) }])
-                }, [
-                  createBaseVNode("div", _hoisted_25$1, [
-                    f.avatar ? (openBlock(), createElementBlock("img", {
-                      key: 0,
-                      src: f.avatar,
-                      class: "h-full w-full object-cover",
-                      alt: ""
-                    }, null, 8, _hoisted_26$1)) : createCommentVNode("", true),
-                    createBaseVNode("span", {
-                      class: normalizeClass(["absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-steel-900", f.status === "in_game" ? "bg-emerald-400" : f.status === "online" ? "bg-sky-400" : "bg-white/25"])
-                    }, null, 2)
-                  ]),
-                  createBaseVNode("div", _hoisted_27$1, [
-                    createBaseVNode("div", _hoisted_28$1, [
-                      createTextVNode(toDisplayString(f.username) + " ", 1),
-                      createBaseVNode("span", _hoisted_29, "Lv " + toDisplayString(f.level), 1)
-                    ]),
-                    createBaseVNode("div", _hoisted_30, [
-                      f.status === "in_game" ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                        createTextVNode(toDisplayString(unref(prettyDino)(f.dinoClass)) + " · " + toDisplayString(f.serverName), 1)
-                      ], 64)) : f.status === "online" ? (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-                        createTextVNode("Online")
-                      ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 2 }, [
-                        createTextVNode("Last seen " + toDisplayString(since(f.lastOnlineAt)), 1)
-                      ], 64))
-                    ]),
-                    f.status === "in_game" && unref(state2).teleportInfo.enabled ? (openBlock(), createElementBlock("div", _hoisted_31, [
-                      (openBlock(true), createElementBlock(Fragment, null, renderList(teleportChecks(f), (c) => {
-                        return openBlock(), createElementBlock("span", {
-                          key: c.key,
-                          class: normalizeClass(["req", c.ok ? "req-ok" : "req-bad"]),
-                          title: c.hint || c.label
-                        }, toDisplayString(c.ok ? "✓" : "✗") + " " + toDisplayString(c.label), 11, _hoisted_32);
-                      }), 128)),
-                      unref(state2).teleportInfo.cost > 0 ? (openBlock(), createElementBlock("span", _hoisted_33, toDisplayString(unref(state2).teleportInfo.cost.toLocaleString()) + " " + toDisplayString(currencyLabel(unref(state2).teleportInfo.currency)), 1)) : createCommentVNode("", true)
-                    ])) : createCommentVNode("", true)
-                  ]),
-                  createBaseVNode("div", _hoisted_34, [
-                    createBaseVNode("button", {
-                      type: "button",
-                      class: "btn btn-ghost !px-1.5 !py-1",
-                      title: isFav(f) ? "Remove from favourites" : "Add to favourites",
-                      "aria-pressed": isFav(f),
-                      onClick: ($event) => setFav(f, !isFav(f))
-                    }, [
-                      createVNode(unref(FavStar), { class: "h-3.5 w-3.5", style: normalizeStyle(isFav(f) ? { color: "#fbbf24", fill: "#fbbf24" } : {}) }, null, 8, ["style"])
-                    ], 8, ["title", "aria-pressed", "onClick"]),
-                    createBaseVNode("button", {
-                      type: "button",
-                      class: "btn btn-ghost !px-1.5 !py-1",
-                      title: "Message",
-                      onClick: ($event) => emit2("dm", f)
-                    }, [
-                      createVNode(unref(MessageSquare), { class: "h-3.5 w-3.5" })
-                    ], 8, _hoisted_35),
-                    f.status === "in_game" && unref(state2).teleportInfo.enabled ? (openBlock(), createElementBlock("button", {
-                      key: 0,
-                      type: "button",
-                      class: normalizeClass(["btn !px-2 !py-1 text-[11px]", { "btn-ghost": !!teleportHint(f), "btn-rust": confirmKey.value === `tp${f.id}` }]),
-                      title: teleportHint(f) || (unref(state2).teleportInfo.cost > 0 ? `Teleport to ${f.username} (${unref(state2).teleportInfo.cost.toLocaleString()} ${currencyLabel(unref(state2).teleportInfo.currency)})` : `Teleport to ${f.username}`),
-                      disabled: !!busy.value || !!teleportHint(f),
-                      onClick: ($event) => teleport(f)
-                    }, [
-                      createVNode(unref(Zap), { class: "h-3.5 w-3.5" }),
-                      createTextVNode(" " + toDisplayString(confirmKey.value === `tp${f.id}` ? `Pay ${unref(state2).teleportInfo.cost.toLocaleString()} ${currencyLabel(unref(state2).teleportInfo.currency)}?` : "Teleport"), 1)
-                    ], 10, _hoisted_36)) : createCommentVNode("", true),
-                    createBaseVNode("button", {
-                      type: "button",
-                      class: normalizeClass(["btn btn-ghost !px-1.5 !py-1 hover:text-red-300", { "!border-red-400/50 !bg-red-500/15 text-red-200": confirmKey.value === `rm${f.id}` }]),
-                      title: confirmKey.value === `rm${f.id}` ? "Click again to remove" : "Remove friend",
-                      disabled: !!busy.value,
-                      onClick: ($event) => remove2(f)
-                    }, [
-                      createVNode(unref(UserMinus), { class: "h-3.5 w-3.5" }),
-                      confirmKey.value === `rm${f.id}` ? (openBlock(), createElementBlock("span", _hoisted_38, "Sure?")) : createCommentVNode("", true)
-                    ], 10, _hoisted_37)
-                  ])
-                ], 2);
-              }), 128))
-            ], 64);
-          }), 128)),
-          !unref(state2).friends.length ? (openBlock(), createElementBlock("div", _hoisted_39, "No friends yet. Use the + button to search players by name or Steam ID.")) : createCommentVNode("", true)
+        e("div", { class: "fr-acts" }, [
+          tp ? e("button", { key: "tp", type: "button", class: "qm-go" + (missing.length ? " fr-go-off" : pay ? " fr-pay" : ""), title: missing.length ? "Missing: " + teleportHint(f) : "Teleport to " + f.username + (info.cost > 0 ? " for " + frMoney(info) : ""), disabled: !!busy.value || missing.length > 0, onClick: () => teleport(f) }, pay ? [e("span", { key: "pay" }, "Pay " + frMoney(info) + "?")] : [frIcon(Zap, 14), e("span", { key: "word" }, "Teleport"), info.cost > 0 && !missing.length ? e("small", { key: "cost" }, frMoney(info)) : null]) : null,
+          e("button", { key: "dm", type: "button", class: "fr-ico", title: "Message", "aria-label": "Message " + f.username, onClick: () => emit2("dm", f) }, [frIcon(MessageSquare)]),
+          e("button", { key: "rm", type: "button", class: "fr-ico is-bad" + (sure ? " is-sure" : ""), title: sure ? "Click again to remove" : "Remove friend", "aria-label": sure ? "Click again to remove" : "Remove " + f.username, disabled: !!busy.value, onClick: () => remove2(f) }, [frIcon(UserMinus), sure ? e("span", { key: "sure" }, "Remove?") : null])
         ])
+      ]);
+    };
+    const foundRow = (u, i) => {
+      const can = !(u.relation === "friend" || u.relation === "pending_sent" || !u.allowFriendRequests && u.relation === "none");
+      return e("div", { key: u.id, class: "fr-row" + (i === highlighted.value ? " is-hi" : ""), onMouseenter: () => highlighted.value = i, onClick: () => {
+        if (can && !busy.value) void addUser(u);
+      } }, [
+        frPic(u),
+        e("div", { style: { minWidth: 0 } }, [frName(u.username, "Level " + u.level), e("div", { class: "fr-sub" }, u.steamId)]),
+        e("button", { type: "button", class: "qm-go" + (can ? "" : " fr-go-off"), title: relationTitle(u), disabled: !!busy.value || !can, onClick: (ev) => {
+          ev.stopPropagation();
+          void addUser(u);
+        } }, relationLabel(u))
+      ]);
+    };
+    const finder = () => {
+      const q = query.value.trim();
+      return e("div", { key: "add", class: "fr-add" }, [
+        e("div", { class: "fr-find" }, [
+          frIcon(searching.value ? LoaderCircle : Search, 16, searching.value ? "animate-spin" : ""),
+          e("input", { ref: searchInput, class: "fr-in", value: query.value, placeholder: "Name or Steam ID", "aria-label": "Name or Steam ID", autocomplete: "off", spellcheck: "false", onInput: (ev) => query.value = ev.target.value, onKeydown: (ev) => {
+            const act = { Enter: submitSearch, ArrowDown: () => moveHighlight(1), ArrowUp: () => moveHighlight(-1), Escape: openAdd }[ev.key];
+            if (!act || ev.isComposing) return;
+            ev.preventDefault();
+            void act();
+          } }),
+          query.value ? e("button", { key: "x", type: "button", class: "fr-ico", title: "Clear", "aria-label": "Clear", onClick: () => {
+            resetSearch();
+            searchInput.value?.focus();
+          } }, [frIcon(X, 15)]) : null
+        ]),
+        results.value.length ? e("div", { key: "found", class: "fr-found" }, results.value.map(foundRow)) : searched.value && !searching.value ? e("p", { key: "no", class: "fr-tip" }, isSteamId(q) ? "No account has this Steam ID yet. Press Enter to send a request anyway." : "No player found. Try the exact name or the Steam ID.") : q.length < 2 ? e("p", { key: "tip", class: "fr-tip" }, "Type at least 2 characters.") : null
+      ]);
+    };
+    return () => {
+      const n = state2.friends.length, playing = state2.friends.filter((f) => f.status === "in_game").length, asks = state2.requests.received, body = [];
+      if (asks.length) body.push(e("div", { key: "h-asks", class: "qm-head" }, [e("span", null, "Friend requests"), e("small", null, String(asks.length))]), ...asks.map((r) => e("div", { key: "ask" + r.id, class: "fr-row is-ask" }, [
+        frPic(requestUser(r)),
+        e("div", { style: { minWidth: 0 } }, [frName(requestUser(r)?.username || "Unknown player"), e("div", { class: "fr-sub" }, "Wants to be your friend")]),
+        e("div", { class: "fr-acts" }, [e("button", { type: "button", class: "qm-go", disabled: !!busy.value, onClick: () => accept(r.id) }, "Accept"), e("button", { type: "button", class: "fr-ico is-bad", disabled: !!busy.value, onClick: () => decline(r.id) }, "Decline")])
+      ])));
+      for (const [key, l] of Object.entries(groups.value)) if (l.length) body.push(e("div", { key: "h-" + key, class: "qm-head" }, [e("span", null, TITLES[key]), e("small", null, String(l.length))]), ...l.map(friendRow));
+      if (!n) body.push(e("div", { key: "none", class: "qm-empty" }, "No friends yet. Press Add friend to look for a player by name or Steam ID."));
+      return e("div", { class: "fr-pane" }, [
+        e("div", { key: "line", class: "fr-line" }, [
+          e("p", null, [e("b", null, String(playing)), createTextVNode(" of " + n + (n === 1 ? " friend" : " friends") + " in game")]),
+          e("button", { type: "button", class: "qm-tool", "aria-expanded": showAdd.value, onClick: openAdd }, [frIcon(UserPlus, 15), e("span", null, "Add friend")]),
+          e("button", { type: "button", class: "qm-tool", title: "Refresh", "aria-label": "Refresh", onClick: () => void loadFriends2() }, [frIcon(RefreshCw, 15)])
+        ]),
+        showAdd.value ? finder() : null,
+        e("div", { key: "list", class: "qm-list" }, body)
       ]);
     };
   }
@@ -11710,145 +11588,44 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
     }
     const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const day = (iso) => new Date(iso).toLocaleDateString();
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1$1, [
-        !active.value ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-          createBaseVNode("div", _hoisted_2$1, toDisplayString(unref(state2).threads.length) + " conversations", 1),
-          createBaseVNode("div", _hoisted_3$1, [
-            !unref(state2).threads.length ? (openBlock(), createElementBlock("div", _hoisted_4$1, "No messages yet. Open a friend and press the message icon.")) : createCommentVNode("", true),
-            (openBlock(true), createElementBlock(Fragment, null, renderList(unref(state2).threads, (t) => {
-              return openBlock(), createElementBlock("button", {
-                key: t.partner.id,
-                type: "button",
-                class: "thread",
-                onClick: ($event) => openThread(t.partner)
-              }, [
-                createBaseVNode("div", _hoisted_6$1, [
-                  t.partner.avatar ? (openBlock(), createElementBlock("img", {
-                    key: 0,
-                    src: t.partner.avatar,
-                    class: "h-full w-full object-cover",
-                    alt: ""
-                  }, null, 8, _hoisted_7$1)) : createCommentVNode("", true)
-                ]),
-                createBaseVNode("div", _hoisted_8$1, [
-                  createBaseVNode("div", _hoisted_9$1, [
-                    createBaseVNode("span", _hoisted_10$1, toDisplayString(t.partner.username), 1),
-                    createBaseVNode("span", _hoisted_11, toDisplayString(day(t.lastMessage.createdAt)) + " " + toDisplayString(time(t.lastMessage.createdAt)), 1)
-                  ]),
-                  createBaseVNode("div", {
-                    class: normalizeClass(["truncate text-[11px]", t.unread ? "text-white/80" : "text-white/40"])
-                  }, [
-                    t.lastMessage.senderId === me.value ? (openBlock(), createElementBlock("span", _hoisted_12, "You: ")) : createCommentVNode("", true),
-                    createTextVNode(toDisplayString(t.lastMessage.text), 1)
-                  ], 2)
-                ]),
-                t.unread ? (openBlock(), createElementBlock("span", _hoisted_13, toDisplayString(t.unread), 1)) : createCommentVNode("", true)
-              ], 8, _hoisted_5$1);
-            }), 128))
-          ])
-        ], 64)) : (openBlock(), createElementBlock(Fragment, { key: 1 }, [
-          createBaseVNode("div", _hoisted_14, [
-            createBaseVNode("button", {
-              type: "button",
-              class: "btn btn-ghost !px-1.5 !py-1",
-              onClick: _cache[0] || (_cache[0] = ($event) => active.value = null)
-            }, [
-              createVNode(unref(ArrowLeft), { class: "h-3.5 w-3.5" })
-            ]),
-            active.value.avatar ? (openBlock(), createElementBlock("img", {
-              key: 0,
-              src: active.value.avatar,
-              class: "h-6 w-6 object-cover",
-              alt: ""
-            }, null, 8, _hoisted_15)) : createCommentVNode("", true),
-            createBaseVNode("span", _hoisted_16, toDisplayString(active.value.username), 1)
-          ]),
-          createBaseVNode("div", {
-            ref_key: "list",
-            ref: list,
-            class: "min-h-0 flex-1 overflow-y-auto px-2 py-2 text-[12.5px]"
-          }, [
-            conv.value?.hasMore ? (openBlock(), createElementBlock("button", {
-              key: 0,
-              type: "button",
-              class: "mb-2 w-full text-center text-[11px] text-white/30 hover:text-white/60",
-              onClick: _cache[1] || (_cache[1] = ($event) => unref(loadConversation2)(active.value.id, conv.value.messages[0]?.id))
-            }, "Load older")) : createCommentVNode("", true),
-            conv.value && !conv.value.messages.length && !conv.value.loading ? (openBlock(), createElementBlock("div", _hoisted_17, "Say hi.")) : createCommentVNode("", true),
-            (openBlock(true), createElementBlock(Fragment, null, renderList(conv.value?.messages || [], (m) => {
-              return openBlock(), createElementBlock("div", {
-                key: m.id,
-                class: normalizeClass(["mb-1 flex", m.senderId === me.value ? "justify-end" : "justify-start"])
-              }, [
-                createBaseVNode("div", {
-                  class: normalizeClass(["max-w-[78%] px-2.5 py-1.5", m.senderId === me.value ? "bg-emerald-500/20 border border-emerald-500/25" : "bg-white/[0.05] border border-white/10"])
-                }, [
-                  createBaseVNode("div", {
-                    class: "break-words text-white/85",
-                    innerHTML: unref(renderChatText)(m.text)
-                  }, null, 8, _hoisted_18),
-                  createBaseVNode("div", _hoisted_19, [
-                    createTextVNode(toDisplayString(time(m.createdAt)), 1),
-                    m.senderId === me.value && m.readAt ? (openBlock(), createElementBlock("span", _hoisted_20, "read")) : createCommentVNode("", true)
-                  ])
-                ], 2)
-              ], 2);
-            }), 128))
-          ], 512),
-          createBaseVNode("div", _hoisted_21, [
-            createBaseVNode("div", _hoisted_22, [
-              withDirectives(createBaseVNode("input", {
-                ref_key: "input",
-                ref: input,
-                "onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => text.value = $event),
-                class: "field !py-1.5 text-sm",
-                placeholder: `Message ${active.value.username}…`,
-                maxlength: "1000",
-                autofocus: "",
-                onKeydown: withKeys(withModifiers(send, ["prevent"]), ["enter"])
-              }, null, 40, _hoisted_23), [
-                [vModelText, text.value]
-              ]),
-              createBaseVNode("button", {
-                type: "button",
-                class: "btn btn-ghost !px-2 !py-1.5",
-                onClick: _cache[3] || (_cache[3] = ($event) => showEmotes.value = !showEmotes.value)
-              }, [
-                createVNode(unref(Smile), { class: "h-4 w-4" })
-              ]),
-              createBaseVNode("button", {
-                type: "button",
-                class: "btn !px-2.5 !py-1.5",
-                disabled: !text.value.trim(),
-                onClick: send
-              }, [
-                createVNode(unref(Send), { class: "h-4 w-4" })
-              ], 8, _hoisted_24)
-            ]),
-            showEmotes.value ? (openBlock(), createElementBlock("div", _hoisted_25, [
-              (openBlock(true), createElementBlock(Fragment, null, renderList(emoteGroups.value, (g) => {
-                return openBlock(), createElementBlock("div", {
-                  key: g.category,
-                  class: "mb-1"
-                }, [
-                  createBaseVNode("div", _hoisted_26, toDisplayString(g.category), 1),
-                  createBaseVNode("div", _hoisted_27, [
-                    (openBlock(true), createElementBlock(Fragment, null, renderList(g.emotes, (e) => {
-                      return openBlock(), createElementBlock("button", {
-                        key: e.name,
-                        type: "button",
-                        class: "h-7 w-7 hover:bg-white/10",
-                        title: `:${e.name}:`,
-                        onClick: ($event) => addEmote(e.name)
-                      }, toDisplayString(e.emoji), 9, _hoisted_28);
-                    }), 128))
-                  ])
-                ]);
-              }), 128))
-            ])) : createCommentVNode("", true)
-          ])
-        ], 64))
+    const e = createBaseVNode;
+    const dayName = (iso) => {
+      const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+      return days === 0 ? "Today" : days === 1 ? "Yesterday" : day(iso);
+    };
+    const person = (x) => {
+      const d = dayName(x.lastMessage.createdAt);
+      return e("button", { key: x.partner.id, type: "button", class: "fr-person" + (x.unread ? " is-new" : ""), "aria-current": active.value?.id === x.partner.id, onClick: () => openThread(x.partner) }, [
+        frPic(x.partner),
+        e("div", { style: { minWidth: 0 } }, [
+          frName(x.partner.username, d === "Today" ? time(x.lastMessage.createdAt) : d),
+          e("div", { class: "fr-sub" }, (x.lastMessage.senderId === me.value ? "You: " : "") + x.lastMessage.text)
+        ]),
+        x.unread ? e("span", { key: "n", class: "fr-badge" }, String(x.unread)) : null
+      ]);
+    };
+    const log = () => {
+      const c = conv.value, out = [];
+      if (c?.hasMore) out.push(e("button", { key: "old", type: "button", class: "fr-old", onClick: () => loadConversation2(active.value.id, c.messages[0]?.id) }, "Show older messages"));
+      if (c && !c.messages.length && !c.loading) out.push(e("div", { key: "empty", class: "qm-empty" }, "No messages yet."));
+      let last = "";
+      for (const m of c?.messages || []) {
+        const d = dayName(m.createdAt), mine = m.senderId === me.value;
+        if (d !== last) out.push(e("div", { key: "d" + m.id, class: "fr-day" }, last = d));
+        out.push(e("div", { key: m.id, class: "fr-msg" + (mine ? " mine" : "") }, [e("span", { innerHTML: renderChatText(m.text) }), e("small", null, time(m.createdAt) + (mine && m.readAt ? " · read" : ""))]));
+      }
+      return out;
+    };
+    return () => {
+      const l = state2.threads, a = active.value;
+      if (!l.length && !a) return e("div", { key: "none", class: "fr-none" }, [frIcon(Mail, 30), e("span", null, "No messages yet. Use the message button next to a friend to write the first one.")]);
+      return e("div", { key: "dm", class: "fr-dm" + (a ? " is-open" : "") }, [
+        e("div", { key: "people", class: "fr-people" }, l.length ? l.map(person) : [e("div", { key: "empty", class: "qm-empty" }, "No conversations yet.")]),
+        a ? e("div", { key: "talk", class: "fr-talk" }, [
+          e("header", null, [e("button", { type: "button", class: "fr-ico fr-back", title: "Back", "aria-label": "Back", onClick: () => active.value = null }, [frIcon(ArrowLeft)]), frPic(a, "", true), e("span", null, a.username)]),
+          e("div", { key: "log", ref: list, class: "fr-log" }, log()),
+          frWrite({ input, text, open: showEmotes, groups: emoteGroups.value, send, add: addEmote, hint: "Message " + a.username, max: 1000 })
+        ]) : e("div", { key: "talk-none", class: "fr-talk" }, [e("div", { class: "fr-none" }, "Choose a conversation.")])
       ]);
     };
   }
@@ -11907,76 +11684,28 @@ const _sfc_main = /* @__PURE__ */ defineComponent({
       dmOpen.value = { id: f.id, steamId: f.steamId, username: f.username, avatar: f.avatar };
       tab.value = "dm";
     }
-    return (_ctx, _cache) => {
-      return openBlock(), createElementBlock("div", _hoisted_1, [
-        createBaseVNode("div", _hoisted_2, [
-          createBaseVNode("button", {
-            type: "button",
-            class: normalizeClass(["stab", { "stab-active": tab.value === "friends" }]),
-            onClick: _cache[0] || (_cache[0] = ($event) => tab.value = "friends")
-          }, [
-            createVNode(unref(Users), { class: "h-3.5 w-3.5" }),
-            _cache[5] || (_cache[5] = createTextVNode(" Friends", -1)),
-            unref(pendingRequests) ? (openBlock(), createElementBlock("span", _hoisted_3, toDisplayString(unref(pendingRequests)), 1)) : createCommentVNode("", true)
-          ], 2),
-          createBaseVNode("button", {
-            type: "button",
-            class: normalizeClass(["stab", { "stab-active": tab.value === "dm" }]),
-            onClick: _cache[1] || (_cache[1] = ($event) => {
-              tab.value = "dm";
-              dmOpen.value = null;
-            })
-          }, [
-            createVNode(unref(Mail), { class: "h-3.5 w-3.5" }),
-            _cache[6] || (_cache[6] = createTextVNode(" Messages", -1)),
-            unref(unreadDm) ? (openBlock(), createElementBlock("span", _hoisted_4, toDisplayString(unref(unreadDm)), 1)) : createCommentVNode("", true)
-          ], 2),
-          createBaseVNode("button", {
-            type: "button",
-            class: normalizeClass(["stab", { "stab-active": tab.value === "clan" }]),
-            style: normalizeStyle(tab.value === "clan" && unref(state2).clan.info ? { color: unref(state2).clan.info.color, borderBottomColor: unref(state2).clan.info.color } : {}),
-            onClick: _cache[2] || (_cache[2] = ($event) => {
-              tab.value = "clan";
-              unref(loadClanChat2)();
-            })
-          }, [
-            createVNode(unref(MessageCircle), { class: "h-3.5 w-3.5" }),
-            createTextVNode(" " + toDisplayString(unref(state2).clan.info ? `[${unref(state2).clan.info.tag}] Clan` : "Clan"), 1),
-            unref(state2).clan.unread && tab.value !== "clan" ? (openBlock(), createElementBlock("span", _hoisted_5, toDisplayString(unref(state2).clan.unread), 1)) : createCommentVNode("", true)
-          ], 6)
-        ]),
-        unref(state2).teleport.incoming ? (openBlock(), createElementBlock("div", _hoisted_6, [
-          createVNode(unref(MapPin), { class: "h-4 w-4 shrink-0 text-emerald-300" }),
-          createBaseVNode("span", _hoisted_7, [
-            createBaseVNode("b", null, toDisplayString(unref(state2).teleport.incoming.from.username), 1),
-            _cache[7] || (_cache[7] = createTextVNode(" wants to teleport to you", -1)),
-            unref(state2).teleport.incoming.cost ? (openBlock(), createElementBlock("span", _hoisted_8, " · costs them " + toDisplayString(unref(state2).teleport.incoming.cost.toLocaleString()) + " " + toDisplayString(unref(state2).teleport.incoming.currency === "AMBERSHARDS" ? "AS" : "CC"), 1)) : createCommentVNode("", true)
-          ]),
-          createBaseVNode("button", {
-            type: "button",
-            class: "btn !px-2 !py-1 text-xs",
-            onClick: _cache[3] || (_cache[3] = ($event) => acceptTeleport())
-          }, [
-            createVNode(unref(Check), { class: "h-3.5 w-3.5" }),
-            _cache[8] || (_cache[8] = createTextVNode(" Accept", -1))
-          ]),
-          createBaseVNode("button", {
-            type: "button",
-            class: "btn btn-ghost !px-2 !py-1 text-xs",
-            onClick: _cache[4] || (_cache[4] = ($event) => unref(dd).social.teleportDecline(unref(state2).teleport.incoming.requestId))
-          }, [
-            createVNode(unref(X), { class: "h-3.5 w-3.5" })
-          ])
-        ])) : unref(state2).teleport.status ? (openBlock(), createElementBlock("div", _hoisted_9, toDisplayString(unref(state2).teleport.status), 1)) : createCommentVNode("", true),
-        createBaseVNode("div", _hoisted_10, [
-          tab.value === "friends" ? (openBlock(), createBlock(FriendsPane, {
-            key: 0,
-            onDm: openDm
-          })) : tab.value === "dm" ? (openBlock(), createBlock(DmPane, {
-            key: 1,
-            open: dmOpen.value
-          }, null, 8, ["open"])) : (openBlock(), createBlock(ClanChatPane, { key: 2 }))
-        ])
+    const e = createBaseVNode;
+    const tabButton = (key, label, count, unread, run) => e("button", { key, type: "button", role: "tab", class: "qm-tab fr-tab", "aria-selected": tab.value === key, onClick: () => {
+      tab.value = key;
+      run?.();
+    } }, [e("b", { key: "t", style: { fontWeight: "inherit" } }, label), count ? e("span", { key: "n" }, String(count)) : null, unread ? e("span", { key: "new", class: "fr-badge" }, String(unread)) : null]);
+    return () => {
+      const clan = state2.clan, call = state2.teleport.incoming;
+      return e("div", { class: "qm fr" }, [
+        e("div", { key: "bar", class: "qm-bar" }, [e("div", { class: "qm-tabs", role: "tablist" }, [
+          tabButton("friends", "Friends", state2.friends.length, pendingRequests.value),
+          tabButton("dm", "Messages", 0, unreadDm.value, () => dmOpen.value = null),
+          tabButton("clan", clan.info ? "Clan [" + clan.info.tag + "]" : "Clan", 0, tab.value === "clan" ? 0 : clan.unread, () => void loadClanChat2())
+        ])]),
+        call ? e("div", { key: "call", class: "fr-call", role: "alert" }, [
+          frIcon(MapPin, 18),
+          e("span", null, [e("b", null, call.from.username), createTextVNode(" wants to teleport to you" + (call.cost ? ", it costs them " + frMoney(call) : ""))]),
+          e("button", { type: "button", class: "qm-go", onClick: () => void acceptTeleport() }, "Accept"),
+          e("button", { type: "button", class: "fr-ico is-bad", onClick: () => void dd.social.teleportDecline(call.requestId).then((r) => {
+            if (r.ok && state2.teleport.incoming?.requestId === call.requestId) state2.teleport.incoming = null;
+          }) }, "Decline")
+        ]) : state2.teleport.status ? e("div", { key: "status", class: "qm-note", role: "status" }, state2.teleport.status) : null,
+        tab.value === "friends" ? createVNode(FriendsPane, { key: "friends", onDm: openDm }) : tab.value === "dm" ? createVNode(DmPane, { key: "dm", open: dmOpen.value }) : createVNode(ClanChatPane, { key: "clan" })
       ]);
     };
   }

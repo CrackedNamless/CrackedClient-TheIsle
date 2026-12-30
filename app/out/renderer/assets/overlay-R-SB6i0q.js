@@ -51643,12 +51643,12 @@ const _sfc_main$2 = /* @__PURE__ */ defineComponent({
 });
 const ChatWidget = /* @__PURE__ */ _export_sfc(_sfc_main$2, [["__scopeId", "data-v-c4f9e3ca"]]);
 const _hoisted_1$1 = {
-  class: "panel relative flex w-[720px] max-w-[94vw] flex-col animate-fade-in",
-  style: { "height": "78vh" }
+  class: "panel relative flex max-w-[94vw] flex-col animate-fade-in",
+  style: { "height": "82vh", "width": "860px" }
 };
-const _hoisted_2$1 = { class: "flex items-start justify-between gap-4 px-5 pt-4 pb-2" };
-const _hoisted_3$1 = { class: "min-h-0 flex-1 px-3 pb-3" };
-const _hoisted_4$1 = { class: "h-full border border-white/[0.06] bg-black/25" };
+const _hoisted_2$1 = { class: "flex items-center justify-between gap-4 px-5 pt-4 pb-1" };
+const _hoisted_3$1 = { class: "min-h-0 flex-1 px-5 pb-4" };
+const _hoisted_4$1 = { class: "h-full" };
 const _sfc_main$1 = /* @__PURE__ */ defineComponent({
   __name: "SocialPanel",
   emits: ["close"],
@@ -51663,8 +51663,7 @@ const _sfc_main$1 = /* @__PURE__ */ defineComponent({
           _cache2[3] || (_cache2[3] = createBaseVNode("div", { class: "glow-line-top" }, null, -1)),
           createBaseVNode("div", _hoisted_2$1, [
             _cache2[2] || (_cache2[2] = createBaseVNode("div", null, [
-              createBaseVNode("div", { class: "eyebrow" }, "Community"),
-              createBaseVNode("div", { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" }, "FRIENDS & MESSAGES")
+              createBaseVNode("div", { class: "font-display text-3xl leading-none tracking-[0.08em] text-white" }, "FRIENDS")
             ], -1)),
             createBaseVNode("button", {
               type: "button",
@@ -52206,7 +52205,7 @@ const WalletWidget = /* @__PURE__ */ defineComponent({
     return () => {
       const cc = props.crates?.cc ?? null, out = cc === null && props.crates?.signedIn === false && props.hotkey;
       return createVNode("div", {
-        class: "box-border flex h-full w-full items-center gap-2 overflow-hidden whitespace-nowrap bg-steel-950/80 px-3 leading-none",
+        class: "cc-even box-border flex h-full w-full items-center gap-2 overflow-hidden whitespace-nowrap bg-steel-950/80 px-3 leading-none",
         style: { border: "1px solid var(--accent-border, rgba(196,181,253,0.18))", boxShadow: "0 6px 18px rgba(0,0,0,0.5)", backdropFilter: "blur(6px)" },
         title: "Clawcoins"
       }, [
