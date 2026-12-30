@@ -10,6 +10,9 @@ rep("  const data = await auth.apiFetch(`/me/inventory/skins?${params.toString()
 `);
 save();
 open("out/renderer/assets/overlay-R-SB6i0q.js");
+// Baryonyx: its 3D files are on the server since December 2026, the original client does not know them.
+rep('  "austro",\n  "beipi",\n', '  "austro",\n  "bary",\n  "beipi",\n');
+rep('  beipiaosaurus: "beipi",\n', '  baryonyx: "bary",\n  bary: "bary",\n  beipiaosaurus: "beipi",\n');
 // A card out of sight is not drawn: every picture takes a moment, and there can be 60 on a page.
 rep(`    async function load() {
       const t = ++token;

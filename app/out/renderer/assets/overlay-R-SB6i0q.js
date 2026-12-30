@@ -2361,6 +2361,7 @@ const SKIN_ASSET_BASE = "/SkinViewer";
 const SKIN_MODEL_KEYS = [
   "allosaurus",
   "austro",
+  "bary",
   "beipi",
   "carno",
   "cerato",
@@ -2390,6 +2391,8 @@ const SPECIES_ALIASES = {
   allo: "allosaurus",
   austroraptor: "austro",
   austro: "austro",
+  baryonyx: "bary",
+  bary: "bary",
   beipiaosaurus: "beipi",
   beipi: "beipi",
   carnotaurus: "carno",
