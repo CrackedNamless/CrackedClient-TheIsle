@@ -4679,8 +4679,10 @@ const _sfc_main$a = /* @__PURE__ */ defineComponent({
   }
 });
 const chatItaOn = /* @__PURE__ */ ref(false);
-void window.crackedClient.chatIta?.has?.().then((v) => chatItaOn.value = v === true, () => {
+const askChatIta = () => window.crackedClient.chatIta?.has?.().then((v) => chatItaOn.value = v === true, () => {
 });
+void askChatIta();
+setInterval(() => document.hidden || askChatIta(), 5e3);
 const KeyBindingInput = /* @__PURE__ */ _export_sfc(_sfc_main$a, [["__scopeId", "data-v-474ffb78"]]);
 const _hoisted_1$9 = { class: "page animate-fade-in" };
 const _hoisted_2$9 = { class: "panel relative mb-4 p-5" };
@@ -5099,7 +5101,7 @@ const _sfc_main$8 = /* @__PURE__ */ defineComponent({
             modelValue: unref(st).s.overlay.showChatIta !== false,
             "onUpdate:modelValue": ($event) => unref(st).s.overlay.showChatIta = $event,
             label: "Chat in Italian",
-            hint: "Reads the open chat of the game and shows it in Italian in the same place. With the mod chat-ita the translation runs on this PC and uses about 5 GB of memory while the game is open; with chat-ita-web the text of the messages goes to free AI services or to your own account."
+            hint: "Reads the open chat of the game and shows it in Italian in the same place. The translation runs on this PC and uses about 5 GB of memory while the game is open. With an online translator the text of the messages goes to its services."
           }, null, 8, ["modelValue", "onUpdate:modelValue"])) : createCommentVNode("", true),
           chatItaOn.value ? (openBlock(), createBlock(_sfc_main$h, {
             key: "general.chatAuto",
@@ -5523,7 +5525,7 @@ const _sfc_main$7 = /* @__PURE__ */ defineComponent({
             modelValue: unref(st).s.hotkeys.mods,
             "onUpdate:modelValue": ($event) => unref(st).s.hotkeys.mods = $event,
             label: "Mods",
-            hint: "Your installed mods: turn them on and off or restart them. Does nothing while the mods folder is empty."
+            hint: "Your installed mods: turn them on and off or restart them."
           }, null, 8, ["modelValue", "onUpdate:modelValue"]),
           createVNode(KeyBindingInput, {
             modelValue: unref(st).s.hotkeys.toggleOverlay,

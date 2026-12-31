@@ -3,6 +3,8 @@ const CHAT_ENGINE = __ENGINE__;
 /** A translator with the player's own account, from translate/account.cjs of an online mod: only exactly this file is run. */
 const CHAT_ACCOUNT = "__ACCOUNT__";
 const CHAT_MODEL_MIN = 5e8;
+/** The lower left corner, as large as the window is high. */
+const CHAT_PLACE = { x: 0, y: 0, s: 1 };
 /** Free memory needed to load it. */
 const CHAT_FREE_MIN = 6.5e9;
 /** Kept in memory this long after the game is gone or the option is off. */
@@ -242,6 +244,8 @@ class ChatIta {
   bar = false;
   barAt = 0;
   pasting = false;
+  /** Where the chat of the game stands: moved by x and y (parts of the height of the window), s times the usual size. */
+  place = CHAT_PLACE;
   /** 0 Local, 1 Global, and the messages seen in each. */
   tab = 0;
   history = [[], []];
@@ -343,7 +347,7 @@ class ChatIta {
   runtime() {
     if (!this.mod) return null;
     const now = Date.now(), s = settings.get(), shown = this.open || now - this.closedAt < CHAT_AFTER_MS;
-    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en, why: this.outbox[0].en ? this.blocked(this.outbox[0]) : "" } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
+    return { state: this.error ? "error" : this.ready ? "ready" : this.engine || this.mod.kind === "web" ? "loading" : "off", error: this.error, online: this.mod.kind === "web", place: this.place, choices: this.choices, using: this.using(), tab: this.tab, account: this.account?.state() || null, by: this.webBy, wait: Math.max(0, Math.ceil((this.webWait - now) / 1e3)), open: this.open, rows: shown ? this.rows.map((r) => ({ ...r, it: this.cache.get(chatKey(r.text)) })) : [], copied: now - this.copiedAt < CHAT_COPIED_MS ? this.copiedText : "", waiting: this.outbox[0]?.slow ? { text: this.outbox[0].it, done: !!this.outbox[0].en, why: this.outbox[0].en ? this.blocked(this.outbox[0]) : "" } : null, failed: now - this.failedAt < CHAT_COPIED_MS ? this.draft : "", draft: now - this.failedAt < CHAT_DRAFT_MS ? this.draft : "", key: s.hotkeys.chatWrite?.label || "" };
   }
   start() {
     if (this.timer) return;
@@ -477,6 +481,12 @@ class ChatIta {
       }
       // The translator can start now.
       this.lastTry = 0;
+    } else if (m.t === "place") {
+      // Other sizes of the interface: the cover and the line for writing go where the chat was found.
+      const ok = [m.x, m.y, m.s].every(Number.isFinite) && m.s > 0.2 && m.s < 4 && Math.abs(m.x) < 4 && Math.abs(m.y) < 4;
+      this.place = ok ? { x: m.x, y: m.y, s: m.s } : CHAT_PLACE;
+      console.log("[Chat translation] chat found at", Object.values(this.place).map((v) => v.toFixed(3)).join(" "));
+      syncOverlay();
     } else if (m.t === "bar") {
       const was = this.bar;
       this.bar = m.on === true;

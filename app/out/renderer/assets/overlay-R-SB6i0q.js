@@ -52291,6 +52291,21 @@ const ModsPanel = /* @__PURE__ */ defineComponent({
         button("md-sw", "", () => run(m.id, () => api.set(m.id, !m.on)), "switch", { role: "switch", "aria-checked": m.on && !m.unknown, "aria-label": m.title, title: m.on ? "Turn off" : "Turn on", disabled: m.unknown || !!working.value })
       ], m.id);
     };
+    /** The Italian chat that is on its way to the folder, or could be. */
+    const offer = (o) => {
+      const gb = (n) => (n / 1e9).toFixed(1), left = o.speed ? Math.ceil((o.total - o.got) / o.speed / 60) : 0;
+      const [text, cls] = !o.on ? ["Off", ""] : o.state === "loading" ? [Math.floor(o.got / o.total * 100) + "%", "on"] : o.state === "installing" ? ["Installing\u2026", "on"] : ["Waiting", "warn"];
+      return h("li", o.on ? "" : "off", [
+        h("div", "md-main", [
+          h("h3", "", [createTextVNode("Italian chat"), h("small", "", "not installed yet")]),
+          h("p", "", "Game chat in Italian and your lines in English, translated on this PC.", "text"),
+          h("p", "md-parts", o.on && o.state === "loading" ? `Downloading: ${gb(o.got)} of ${gb(o.total)} GB${left ? `, about ${left} min left` : ""}. You can go on playing.` : `Download of ${gb(o.total)} GB in the background.`, "size"),
+          ...o.on && o.message ? [h("p", "warn", o.message, "why")] : []
+        ]),
+        h("span", "md-state " + cls, text),
+        button("md-sw", "", () => run("offer", () => api.get(!o.on)), "switch", { role: "switch", "aria-checked": o.on, "aria-label": "Download the Italian chat", title: o.on ? "Stop the download" : "Download", disabled: !!working.value })
+      ], ".offer");
+    };
     return () => {
       const s = state.value, l = s?.mods || [], usable = l.filter((m) => !m.unknown), on = usable.filter((m) => m.on);
       return createBaseVNode("div", { class: "absolute inset-0 flex items-center justify-center bg-black/55", onMousedown: (e) => e.target === e.currentTarget && emit("close") }, [
@@ -52302,7 +52317,7 @@ const ModsPanel = /* @__PURE__ */ defineComponent({
           ], "head"),
           ...s?.restart ? [h("div", "md-note", [h("span", "", "A mod can only be stopped or started again together with the client. It restarts by itself after you close this menu."), button("md-btn", "Restart now", () => run("client", () => api.restartClient()), "client", { disabled: !!working.value })], "restart")] : [],
           ...failed.value ? [h("div", "md-note bad", [h("span", "", failed.value)], "failed")] : [],
-          h("ul", "md-list", s && !l.length ? [h("li", "off", [h("p", "", "No mod is installed any more.")], "none")] : l.map(row), "list"),
+          h("ul", "md-list", s && !l.length ? [s.offer ? offer(s.offer) : h("li", "off", [h("p", "", "No mod is installed any more.")], "none")] : [...s?.offer ? [offer(s.offer)] : [], ...l.map(row)], "list"),
           h("div", "md-foot", [h("span", "", "A mod is a folder in the mods folder of the client. New ones appear here by themselves."), button("md-btn", "Open folder", () => api.folder(), "folder")], "foot")
         ])
       ]);
@@ -52361,10 +52376,11 @@ const LiveMapFrame = /* @__PURE__ */ defineComponent({
     ]);
   }
 });
-/** Above the chat of the game, whatever the size of its window. */
-const chatItaAbove = () => {
-  const k = window.innerHeight / 1440;
-  return { position: "absolute", left: Math.round(69 * k) + "px", bottom: Math.round(1440 * k - 1006 * k) + "px", width: Math.max(480, Math.round(794 * k)) + "px", boxSizing: "border-box" };
+/** Above the chat of the game, whatever the size of its window and where it was found in it. */
+const chatItaAbove = (chat) => {
+  const h = window.innerHeight, p = chat?.place || { x: 0, y: 0, s: 1 }, k = h / 1440 * p.s;
+  // A chat high up in the window: never out of it.
+  return { position: "absolute", left: Math.max(0, Math.min(window.innerWidth - 480, Math.round(p.x * h + 69 * k))) + "px", bottom: Math.max(0, Math.min(h - 240, Math.round(h - p.y * h - 1006 * k))) + "px", width: Math.max(480, Math.round(794 * k)) + "px", boxSizing: "border-box" };
 };
 const ChatItaNote = /* @__PURE__ */ defineComponent({
   __name: "ChatItaNote",
@@ -52372,7 +52388,7 @@ const ChatItaNote = /* @__PURE__ */ defineComponent({
   setup(props) {
     return () => {
       const c = props.chat, w = c.waiting, text = c.copied || c.failed || w?.text, say = c.copied ? "Copiato. Ora nel gioco: Invio, Ctrl+V, Invio" : c.failed ? "Non tradotto e non inviato. " + (c.key ? "Premi " + c.key + " per riprovare, il testo è ancora lì." : "") : w?.done ? "Pronto. " + (w.why || "Lo invio adesso.") : "Traduco, poi lo invio da solo.";
-      return createVNode("div", { "data-chatnote": "", class: "text-white", style: { ...chatItaAbove(), padding: "9px 12px", background: "rgba(13,10,22,0.94)", border: "1px solid var(--accent-border, rgba(139,92,246,0.4))", fontSize: "14px", lineHeight: 1.35 } }, !text ? "Traduzione ferma: " + c.error : [createVNode("b", { style: { display: "block", overflowWrap: "anywhere" } }, text), say]);
+      return createVNode("div", { "data-chatnote": "", class: "text-white", style: { ...chatItaAbove(c), padding: "9px 12px", background: "rgba(13,10,22,0.94)", border: "1px solid var(--accent-border, rgba(139,92,246,0.4))", fontSize: "14px", lineHeight: 1.35 } }, !text ? "Traduzione ferma: " + c.error : [createVNode("b", { style: { display: "block", overflowWrap: "anywhere" } }, text), say]);
     };
   }
 });
@@ -52456,8 +52472,8 @@ const ChatItaPanel = /* @__PURE__ */ defineComponent({
       return createVNode("div", { "data-account": "", style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginTop: "10px", fontSize: "13.5px", color: a.signed ? "#86efac" : "rgba(255,255,255,0.75)" } }, [createVNode("span", null, text), a.here && !a.signed && !a.signing ? createVNode("button", { type: "button", tabindex: -1, class: "btn !px-3 !py-1 text-xs", style: { flex: "none" }, onClick: () => void api.login() }, "Accedi") : null]);
     };
     return () => createVNode("div", { class: "pointer-events-auto absolute inset-0 text-white", onMousedown: (e) => e.target === e.currentTarget && emit("close") }, [
-      createVNode("div", { "data-chatita": "", onKeydownCapture: keys, onWheel: (e) => e.preventDefault(), style: { ...chatItaAbove(), padding: "12px 14px 14px", background: "rgba(15,11,26,0.97)", border: "1px solid rgba(139,92,246,0.5)", boxShadow: "0 10px 30px rgba(0,0,0,0.5)" } }, [
-        createVNode("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } }, [createVNode("b", { style: { fontSize: "16px" } }, ["Scrivi in italiano ", createVNode("span", { "data-tab": "", style: { marginLeft: "6px", fontSize: "13px", fontWeight: 600, color: "#7fd3f0" } }, props.chat?.tab === 1 ? "Global" : "Local")]), props.chat?.choices.length > 1 ? createVNode("div", { role: "group", "aria-label": "Traduttore", style: { display: "flex", gap: "4px", marginLeft: "auto", marginRight: "12px" } }, props.chat.choices.map((v) => [v, { pc: "Sul PC", web: "Online" }[v] || props.chat.account?.name]).map(([v, name]) => createVNode("button", { type: "button", tabindex: -1, "aria-pressed": String(props.chat.using === v), style: { height: "28px", padding: "0 12px", fontSize: "13px", fontWeight: 600, color: props.chat.using === v ? "#fff" : "rgba(255,255,255,0.6)", background: props.chat.using === v ? "rgba(139,92,246,0.45)" : "rgba(255,255,255,0.07)" }, onClick: () => {
+      createVNode("div", { "data-chatita": "", onKeydownCapture: keys, onWheel: (e) => e.preventDefault(), style: { ...chatItaAbove(props.chat), padding: "12px 14px 14px", background: "rgba(15,11,26,0.97)", border: "1px solid rgba(139,92,246,0.5)", boxShadow: "0 10px 30px rgba(0,0,0,0.5)" } }, [
+        createVNode("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } }, [createVNode("b", { style: { fontSize: "16px" } }, ["Scrivi in italiano ", createVNode("span", { "data-tab": "", style: { marginLeft: "6px", fontSize: "13px", fontWeight: 600, color: "#7fd3f0" } }, props.chat?.tab === 1 ? "Global" : "Local")]), props.chat?.choices.length ? createVNode("div", { role: "group", "aria-label": "Traduttore", style: { display: "flex", gap: "4px", marginLeft: "auto", marginRight: "12px" } }, props.chat.choices.map((v) => [v, { pc: "Sul PC", web: "Online" }[v] || props.chat.account?.name]).map(([v, name]) => createVNode("button", { type: "button", tabindex: -1, "aria-pressed": String(props.chat.using === v), style: { height: "28px", padding: "0 12px", fontSize: "13px", fontWeight: 600, color: props.chat.using === v ? "#fff" : "rgba(255,255,255,0.6)", background: props.chat.using === v ? "rgba(139,92,246,0.45)" : "rgba(255,255,255,0.07)" }, onClick: () => {
           void api.choose(v);
           box.value?.focus();
         } }, name))) : null, createVNode("button", { type: "button", tabindex: -1, class: "btn btn-ghost !px-3 !py-1 text-xs", onClick: () => emit("close") }, [createVNode(X, { class: "h-3.5 w-3.5" }), createTextVNode(" Esc")])]),

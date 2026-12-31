@@ -31,28 +31,59 @@ public static class CR {
       return mask == 0 ? "" : mask.ToString("x");
     } catch { return ""; }
   }
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  // Was Enter pressed since the last time? It opens the chat.
+  public static bool Enter() { return GetAsyncKeyState(13) != 0; }
   static uint lastPid; static bool lastIsGame; static Bitmap file; static int ox, oy; public static int W, H;
   // The box in 1440p units, it stands in the lower left corner: x 69 to 863, y 1013 to 1436; between the two lines are the messages.
   public const int X = 60, Y = 1005, BW = 812, BH = 432, T1 = 1054, T2 = 1396;
+  // Where the box really stands: pixels per 1440p unit and the pixel of the unit 0, 0. As a rule the lower left corner; other sizes of the interface are found by Find.
+  public static double S = 1, PX, PY; static int forW, forH;
+  static void Usual() { if (W == forW && H == forH) return; forW = W; forH = H; S = H / 1440.0; PX = PY = 0; last = null; }
   static byte[] px; static bool[] last;
-  public static void UseFile(string f) { if (file != null) file.Dispose(); file = new Bitmap(f); W = file.Width; H = file.Height; last = null; }
+  public static void UseFile(string f) { if (file != null) file.Dispose(); file = new Bitmap(f); W = file.Width; H = file.Height; last = null; forW = 0; Usual(); }
   public static bool Locate() {
     IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return false;
     uint pid; GetWindowThreadProcessId(h, out pid);
     if (pid != lastPid) { lastPid = pid; try { lastIsGame = Process.GetProcessById((int)pid).ProcessName.StartsWith("TheIsleClient", StringComparison.OrdinalIgnoreCase); } catch { lastIsGame = false; } }
     if (!lastIsGame) return false;
     RECT r; POINT p = new POINT(); if (!GetClientRect(h, out r) || !ClientToScreen(h, ref p)) return false;
-    ox = p.X; oy = p.Y; W = r.R; H = r.B; return W >= 640 && H >= 480;
+    ox = p.X; oy = p.Y; W = r.R; H = r.B; if (W < 640 || H < 480) return false; Usual(); return true;
   }
   // The corner of the window with the chat, resized to 1440p units.
   public static void Grab() {
-    double s = H / 1440.0; int w = (int)Math.Round(BW * s), h = (int)Math.Round(BH * s), x = (int)Math.Round(X * s), y = (int)Math.Round(Y * s);
+    int w = (int)Math.Round(BW * S), h = (int)Math.Round(BH * S), x = (int)Math.Round(PX + X * S), y = (int)Math.Round(PY + Y * S);
     using (Bitmap raw = new Bitmap(w, h, PixelFormat.Format32bppRgb)) {
       using (Graphics g = Graphics.FromImage(raw)) { if (file != null) g.DrawImage(file, new Rectangle(0, 0, w, h), new Rectangle(x, y, w, h), GraphicsUnit.Pixel); else g.CopyFromScreen(ox + x, oy + y, 0, 0, raw.Size); }
       Bitmap b = raw; if (w != BW || h != BH) { b = new Bitmap(BW, BH, PixelFormat.Format32bppRgb); using (Graphics g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(raw, 0, 0, BW, BH); } }
       BitmapData d = b.LockBits(new Rectangle(0, 0, BW, BH), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
       if (px == null) px = new byte[BW * BH * 4]; Marshal.Copy(d.Scan0, px, 0, px.Length); b.UnlockBits(d); if (b != raw) b.Dispose();
     }
+  }
+  // Looks for the box anywhere in the window by its bright lines: the one under the tabs and the one above the bar for writing, 794 wide and 342 apart at every size. True when it stands somewhere else than thought.
+  public static bool Find() {
+    int w = W, h = H; byte[] a = new byte[w * h * 4];
+    using (Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb)) {
+      using (Graphics g = Graphics.FromImage(b)) { if (file != null) g.DrawImage(file, new Rectangle(0, 0, w, h), new Rectangle(0, 0, w, h), GraphicsUnit.Pixel); else g.CopyFromScreen(ox, oy, 0, 0, b.Size); }
+      BitmapData d = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); Marshal.Copy(d.Scan0, a, 0, a.Length); b.UnlockBits(d);
+    }
+    int off = Math.Max(3, (int)Math.Round(h / 220.0)), gap = Math.Max(3, h / 240), least = h / 6, row = w * 4; var runs = new System.Collections.Generic.List<int[]>();
+    for (int y = off; y < h - off; y++) { int from = -1, to = 0, n = 0, i = y * row;
+      for (int x = 0; x <= w; x++, i += 4) {
+        bool on = false; if (x < w) { int g = a[i + 1]; on = g > 110 && a[i] > 110 && g - a[i + 2] > 22 && g - Math.Max(a[i + 1 - off * row], a[i + 1 + off * row]) > 18; }
+        if (on) { if (from < 0) { from = x; n = 0; } to = x; n++; } else if (from >= 0 && (x - to > gap || x == w)) { if (to - from >= least && n > (to - from) * 0.8) runs.Add(new int[] { y, from, to }); from = -1; }
+      } }
+    double best = 0, bs = 0, bx = 0, by = 0; int near = Math.Max(3, h / 300);
+    foreach (int[] t in runs) foreach (int[] u in runs) {
+      if (u[0] <= t[0] || Math.Abs(u[2] - t[2]) > near || u[1] < t[1] - near) continue;
+      double len = t[2] - t[1] + 1, off2 = Math.Abs((u[0] - t[0]) / len - 342 / 794.0); if (off2 > 0.012 || u[2] - u[1] < len * 0.4) continue;
+      double good = len + (u[2] - u[1]) - off2 * 4000; if (good > best) { best = good; bs = len / 794; bx = t[1] - 69 * bs; by = (t[0] + u[0]) / 2.0 - 1225 * bs; }
+    }
+    if (best == 0) return false;
+    // Only when everything of it is where it belongs; otherwise it stays as it was.
+    double s0 = S, x0 = PX, y0 = PY; S = bs; PX = bx; PY = by; if (PX + X * S < -2 || PY + Y * S < 0 || PY + (Y + BH) * S > h + 6 * S) { S = s0; PX = x0; PY = y0; return false; }
+    Grab(); if (!Open()) { S = s0; PX = x0; PY = y0; return false; }
+    last = null; return true;
   }
   static int At(int x, int y, int c) { return px[(y * BW + x) * 4 + c]; }
   // Row of one of the bright lines across the box: how much of it stands out from what is above and below.
@@ -154,6 +185,7 @@ function ReadChat {
 if ($TestFiles) {
   foreach ($f in $TestFiles.Split(',')) {
     [CR]::UseFile($f); $sw = [Diagnostics.Stopwatch]::StartNew(); [CR]::Grab(); $o = @{ t = 'chat'; file = (Split-Path $f -Leaf); open = [CR]::Open(); lines = [CR]::Lines(); tab = [CR]::Tab(); look = $sw.ElapsedMilliseconds }
+    if (-not $o.open) { $sw.Restart(); if ([CR]::Find()) { $o.open = $true; $o.lines = [CR]::Lines(); $o.tab = [CR]::Tab(); $o.place = @([CR]::PX, [CR]::PY, [CR]::S) }; $o.find = $sw.ElapsedMilliseconds }
     if ($o.open) { [void][CR]::Changed(); $sw.Restart(); $o.w = (ReadChat); $o.ms = $sw.ElapsedMilliseconds }
     Emit $o
   }
@@ -162,7 +194,7 @@ if ($TestFiles) {
 [void][CR]::SetProcessDPIAware()
 Emit @{ t = 'ready'; ocr = [bool]$ocr; small = [CR]::SmallCores() }
 if (-not $ocr) { exit }
-$open = $false; $bar = $null; $tab = -1; $again = 0; $nextAlive = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
+$open = $false; $bar = $null; $tab = -1; $again = 0; $nextAlive = 0; $size = ''; $sure = $false; $nextFind = 0; $until = 0; $clock = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
   # Quick to notice that the game is back in front: the English waits for it.
   Start-Sleep -Milliseconds $(if ($null -eq $bar) { 40 } else { $Every })
@@ -174,7 +206,14 @@ while ($true) {
   } }
   try {
     if (-not [CR]::Locate()) { $bar = $null; continue }
+    if ("$([CR]::W)x$([CR]::H)" -ne $size) { $size = "$([CR]::W)x$([CR]::H)"; $sure = $false }
     [CR]::Grab(); $is = [CR]::Open()
+    # Not seen where it usually stands: looked for in the whole window after Enter, else only now and then, until it was seen once.
+    if (-not $sure) {
+      if ([CR]::Enter()) { $until = $now + 6000; $nextFind = [Math]::Min($nextFind, $now + 600) }
+      if (-not $is -and $now -ge $nextFind) { $is = [CR]::Find(); $nextFind = $clock.ElapsedMilliseconds + $(if ($now -lt $until) { 700 } else { 20000 }) }
+      if ($is) { $sure = $true; Emit @{ t = 'place'; x = [CR]::PX / [CR]::H; y = [CR]::PY / [CR]::H; s = [CR]::S * 1440 / [CR]::H } }
+    }
     if ($is -ne $open) { $open = $is; [CR]::Forget(); if (-not $is) { Emit @{ t = 'chat'; open = $false } } }
     $on = $is -and [CR]::Writing(); $which = $(if ($is) { [CR]::Tab() } else { $tab })
     if ($on -ne $bar -or $which -ne $tab) { if ($which -ne $tab) { [CR]::Forget() }; $bar = $on; $tab = $which; Emit @{ t = 'bar'; on = $on; tab = $which } }

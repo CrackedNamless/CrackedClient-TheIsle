@@ -21,6 +21,10 @@ The client starts with Windows, hidden next to the clock (can be switched off in
 
 Releases are signed; the client refuses files that are not.
 
+## Italian chat
+
+On a Windows with Italian among its languages, or after you turn it on in the menu of the mods (F9 in the game), the client downloads a translator in the background while you play (4.6 GB, slowly, once). Then the chat of the game appears in Italian in the same place, and what you write in Italian is sent in English. Everything is translated on your PC. It is only downloaded when 6.5 GB of memory are free next to the game. F9 also stops the download, or turns the translation off. The files are in their own [release](../../releases/tag/mod-chat-ita-1).
+
 ## Folders
 
 - `app/`: the program (run `npm install` in it for the libraries).

@@ -8083,6 +8083,9 @@ const DEFAULT_SETTINGS = {
     shareGroupStats: true,
     autoPrime: false,
     modsOff: [],
+    chatGet: null,
+    chatGot: false,
+    chatFits: false,
     questAutoClaim: false,
     autoFreeze: false,
     autoFreezeMax: null

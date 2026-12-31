@@ -82,7 +82,7 @@ const chatCover = {
       if (win.isVisible()) win.hide();
       return;
     }
-    const g = gameWindow.state.bounds, k = g.height / 1440, at = { x: g.x + Math.round(COVER.x * k), y: g.y + Math.round(COVER.y * k), width: Math.round(COVER.w * k), height: Math.round(COVER.h * k) }, b = win.getBounds();
+    const g = gameWindow.state.bounds, p = chatIta.place, k = g.height / 1440 * p.s, at = { x: g.x + Math.round(p.x * g.height + COVER.x * k), y: g.y + Math.round(p.y * g.height + COVER.y * k), width: Math.round(COVER.w * k), height: Math.round(COVER.h * k) }, b = win.getBounds();
     if (b.x !== at.x || b.y !== at.y || b.width !== at.width || b.height !== at.height) win.setBounds(at);
     const rows = chatIta.lines().map((r) => ({ id: r.id, name: r.name, text: r.text, it: chatIta.cache.get(chatKey(r.text)) || r.it || "" })), down = !win.isVisible() || this.tab !== chatIta.tab, note = chatIta.webWait > Date.now() && rows.some((r) => !r.it) ? "Limite gratuito raggiunto, riprendo tra poco" : "", draw = JSON.stringify(rows) + k + note + chatIta.tab;
     if (draw !== this.drawn || down) {

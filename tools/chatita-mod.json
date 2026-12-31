@@ -1,0 +1,29 @@
+{
+  "tag": "mod-chat-ita-1",
+  "folder": "chat-ita",
+  "files": {
+    "name": "chat-ita-files.zip",
+    "size": 20569469,
+    "sha256": "703511d5a7c2061a5e2f18515530b6c4577c7fabb520f256a8c3c5ecb394ab01"
+  },
+  "model": {
+    "size": 4590807392,
+    "parts": [
+      {
+        "name": "chat-ita-model.1",
+        "size": 1530920960,
+        "sha256": "8097b3291856a96594258775af394f4205f731c80264e4c23e7fe4b5195d2d45"
+      },
+      {
+        "name": "chat-ita-model.2",
+        "size": 1530920960,
+        "sha256": "f7e5e8c813f33d72c31b6cf4cd9bce013d57830370cd4a9cabecdcd55b6d4cdb"
+      },
+      {
+        "name": "chat-ita-model.3",
+        "size": 1528965472,
+        "sha256": "bb2ba1d0c7da727eedc70e6ec5e9f4f516afd2a40b361f41dbbab2e3ea90251a"
+      }
+    ]
+  }
+}
